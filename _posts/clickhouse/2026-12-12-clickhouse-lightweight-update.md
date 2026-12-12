@@ -10,28 +10,36 @@ ClickHouse에서 한 행의 상태를 바꾸면 원본 데이터 파일도 바�
 
 ## 상태 하나를 바꾸는 예
 
-아래는 빈 테스트 환경에서 동작을 살펴보기 위한 예제다. 벤치마크 결과는 아니다.
+20장 학습 문서에 기록된 **ClickHouse 25.8.33.6 격리 실습**을 재현하는 예다. 예제는 식별자와 나이만 남겼다. 병합을 멈춘 동안 일반 `SELECT`는 ID 2의 새 값인 **26**을 반환했고, `system.parts`에는 **3행짜리 원본 part와 1행짜리 patch part**가 함께 있었다. 이 실습에서 확인한 건 **병합 전에 새 값이 보인다**는 점이다. Hash Join 경로의 재현이나 성능 측정은 아니다.
 
 ```sql
+-- 운영 테이블이 아닌 격리된 테스트 DB에서만 실행한다.
 CREATE TABLE update_demo (
     id UInt64,
-    status String
+    age UInt8
 )
 ENGINE = MergeTree
 ORDER BY id
 SETTINGS enable_block_number_column = 1,
          enable_block_offset_column = 1;
 
-INSERT INTO update_demo VALUES (1, 'queued'), (2, 'queued');
-
 SET enable_lightweight_update = 1;
-UPDATE update_demo SET status = 'done' WHERE id = 2;
+SYSTEM STOP MERGES update_demo;
 
-SELECT id, status FROM update_demo ORDER BY id;
--- 기대 결과: (1, 'queued'), (2, 'done')
+INSERT INTO update_demo VALUES (1, 30), (2, 25), (3, 28);
+UPDATE update_demo SET age = 26 WHERE id = 2;
+
+SELECT id, age FROM update_demo WHERE id = 2;
+SELECT partition_id, name, rows
+FROM system.parts
+WHERE database = currentDatabase()
+  AND table = 'update_demo' AND active
+ORDER BY partition_id, name;
+
+SYSTEM START MERGES update_demo;
 ```
 
-`id = 2`를 만족하는 행을 찾는 일은 여전히 필요하다. 위 예에서는 `id`가 정렬 키라 탐색 범위를 줄이기 좋지만, 프루닝이 안 되는 조건이면 수정하는 행이 적어도 많이 읽을 수 있다. 또한 기본 키나 파티션 키 계산에 쓰이는 컬럼은 이 방식으로 바꿀 수 없다.
+`id = 2`를 만족하는 행을 찾는 일은 여전히 필요하다. 위 예에서는 `id`가 정렬 키라 탐색 범위를 줄이기 좋지만, 프루닝이 안 되는 조건이면 수정하는 행이 적어도 많이 읽을 수 있다. `ORDER BY`가 유일성을 보장하지는 않으므로 같은 ID가 여러 행에 있으면 조건에 맞는 행이 모두 수정된다. 기본 키나 파티션 키 계산에 쓰이는 컬럼은 이 방식으로 바꿀 수 없다.
 
 ## UPDATE부터 조회, 병합까지
 
@@ -60,10 +68,23 @@ SELECT id, status FROM update_demo ORDER BY id;
 
 공식 문서의 **약 10%**는 선택을 돕는 경험적 기준이지, 기능 한도나 성능 보장이 아니다. 바꾸는 행이 적더라도 자주 쪼개서 수정하면 patch가 쌓인다. 공식 문서 기준으로 patch가 적용될 컬럼의 skip index는 해당 part에서 사용하지 않고, 테이블에 patch가 남아 있으면 projection도 사용하지 않는다. 핵심 쿼리가 이 최적화에 기대고 있다면 **UPDATE 응답 시간뿐 아니라 patch가 쌓인 동안의 SELECT p95**도 비교해야 한다. [공식 성능 유의사항](https://clickhouse.com/docs/reference/statements/update#performance-considerations)
 
+## 운영에서는 어디에 쓸까?
+
+**ClickHouse가 관리하는 컬럼의 소량 보정부터** 시작한다. 예를 들어 대시보드 집계에 쓰이지 않는 분석용 분류 라벨은 첫 적용 대상으로 적합하다. 반면 주문 금액이나 상태처럼 원장에 있는 값은 원장에서 고친 뒤 CDC로 전달한다. ClickHouse 복제본만 따로 고치면 이후 원장과 값이 달라지거나 새 CDC 버전에 보정값이 덮일 수 있다.
+
+**이미 만들어진 집계는 별개다.** 증분 Materialized View는 새로 INSERT된 블록을 처리한다. 과거 주문 금액을 Lightweight UPDATE로 고쳐도, 대상 집계 테이블에서 기존 금액이 자동으로 빠지고 새 금액이 더해지지는 않는다. 정정이 집계에도 필요하다면 영향을 받은 날짜나 파티션을 확정하고, 그 구간을 재집계해 교체한 뒤 원장 합계와 대조한다. 기존 집계에 새 합계를 그대로 더해 이중 집계하지 않도록 주의한다. [ClickHouse 증분 MV 문서](https://clickhouse.com/docs/materialized-view/incremental-materialized-view)
+
+운영에서 첫 배치를 검증할 때는 세 가지를 본다.
+
+1. **대상:** 서버 버전·테이블 엔진·설정을 확인하고, 업데이트 전 같은 `WHERE`로 대상 행 수와 값을 대조한다. 같은 값으로 정정할 ID는 작은 배치로 묶는다.
+2. **가시성과 정합성:** 실행 노드에서 새 값이 보이는 시점과 대시보드가 실제로 읽는 분산·복제 경로에서 보이는 시점을 확인한다. 원장 변경이라면 원장 커밋, ClickHouse 반영, 대시보드 관측 시점을 같은 이벤트 ID로 기록하면 어디서 늦는지 구분할 수 있다. 한 번의 `UPDATE`가 반환됐다고 해서 여러 샤드나 후속 집계까지 함께 반영되는 트랜잭션이 생기는 건 아니다. [ClickHouse의 트랜잭션과 INSERT 보장](https://clickhouse.com/docs/concepts/features/operations/insert/transactions)
+3. **비용:** 대표 SELECT의 p95와 읽은 행 수, 활성 patch part의 수와 바이트를 배치 전후로 비교한다. 패치가 쌓이는 동안 조회가 느려진다면, UPDATE 자체가 빨라도 배치 크기와 적용 방식을 다시 본다.
+
 ## 복습과 다음 실험
 
 - UPDATE가 끝난 직후 SELECT에 새 값이 보이는 것과, 원본을 대신할 part에 새 값이 물리적으로 반영되는 것은 어떻게 다를까?
 - part 이름과 오프셋으로 맞추지 못할 때 블록 번호와 블록 오프셋이 필요한 이유는 뭘까?
-- **다음 실험:** 같은 행 1,000개를 한 번의 `WHERE id IN (…)`으로 정정할 때와 1,000번의 작은 UPDATE로 나눌 때를 테스트 환경에서 비교한다. UPDATE 시간, `system.parts`의 활성 patch 수와 바이트, 병합 전후 SELECT p95를 함께 기록한다. 이 글에서는 직접 측정하지 않았다.
+- 원본 주문 금액을 정정했는데 증분 MV의 일별 합계가 그대로라면, 어느 구간을 어떤 데이터로 다시 계산할까?
+- **다음 실험:** 같은 행 1,000개를 한 번의 `WHERE id IN (…)`으로 정정할 때와 1,000번의 작은 UPDATE로 나눌 때를 테스트 환경에서 비교한다. UPDATE 시간, `system.parts`의 활성 patch 수와 바이트, 병합 전후 SELECT p95를 함께 기록한다. 이 성능 비교는 위의 격리 실습과 별개이며 아직 측정하지 않았다.
 
 관련 글: [카카오의 ClickHouse 운영 사례: 작은 part와 Keeper 지연]({{ '/notes/kakao-clickhouse-at-scale/' | relative_url }})
