@@ -1,0 +1,14 @@
+title: Engineering Notes
+description: 데이터 엔지니어링을 공부하며 정리한 글
+url: https://hajunyoo.github.io
+baseurl: /engineering-notes
+lang: ko
+timezone: Asia/Seoul
+permalink: /notes/:title/
+markdown: kramdown
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: note

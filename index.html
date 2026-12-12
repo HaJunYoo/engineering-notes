@@ -1,34 +1,35 @@
-<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="데이터 엔지니어링 공부를 위한 개인 페이지.">
-<title>Engineering Notes</title>
-<style>
-:root{color-scheme:light dark;--bg:#faf9f5;--panel:#fffdfa;--ink:#18221e;--muted:#4e5e55;--accent:#18604a;--border:#d8dfd8}
-@media(prefers-color-scheme:dark){:root{--bg:#111815;--panel:#19241e;--ink:#e6eee8;--muted:#adbbb1;--accent:#9de0c1;--border:#3b4d42}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.65 system-ui,sans-serif}
-.wrap{max-width:68rem;margin:auto;padding:0 clamp(1.25rem,5vw,4rem)}a{color:var(--accent);text-underline-offset:.22em}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-header{padding:1.25rem 0;border-bottom:1px solid var(--border)}.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
-.label,.num{color:var(--accent);font:600 .82rem/1.5 ui-monospace,monospace;letter-spacing:.08em}
-.hero{padding:clamp(3.5rem,10vw,7.5rem) 0 3rem}h1{font-size:clamp(2.65rem,8vw,5.8rem);line-height:1.03;letter-spacing:-.06em;margin:.45rem 0 1.15rem;overflow-wrap:anywhere}
-.hero p{max-width:37rem;color:var(--muted);margin:0 0 1.25rem;font-size:1.12rem}.jump{display:flex;gap:.75rem 1.5rem;flex-wrap:wrap}
-h2{font-size:1.55rem;letter-spacing:-.02em;margin:0 0 1rem}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
-article{scroll-margin-top:1rem;background:var(--panel);border:1px solid var(--border);border-top:3px solid var(--accent);padding:1.35rem;border-radius:.5rem}
-h3{font-size:1.35rem;margin:.25rem 0 .4rem}article p{margin:0;color:var(--muted)}ul{padding-left:1.2em;margin:1rem 0 0}li+li{margin-top:.25rem}
-footer{margin-top:4rem;border-top:1px solid var(--border);padding:1.25rem 0 2rem;color:var(--muted);font-size:.9rem}
-@media(max-width:47rem){.grid{grid-template-columns:1fr}.hero{padding-bottom:2.5rem}}
-</style>
-</head>
-<body>
-<header><div class="wrap top"><strong>Engineering Notes</strong><a href="https://github.com/HaJunYoo/engineering-notes">GitHub 저장소</a></div></header>
-<main class="wrap">
-<section class="hero" aria-labelledby="page-title">
-<span class="label">DATA ENGINEERING</span>
-<h1 id="page-title">Engineering Notes</h1>
-<p>스트림 처리와 분석 데이터베이스가 내부에서 어떻게 동작하는지 공부하고, 직접 확인한 내용을 정리합니다.</p>
+---
+layout: base
+---
+<section class="hero">
+<p class="eyebrow">DATA ENGINEERING · STUDY NOTES</p>
+<h1>Engineering Notes</h1>
+<p class="dek">데이터 시스템이 어떻게 동작하는지 공부하며 정리합니다. 개념, 예제, 그리고 헷갈렸던 부분을 글로 남깁니다.</p>
 </section>
-</main>
-</body>
-</html>
+<section id="posts" aria-labelledby="posts-title">
+<div class="section-head"><h2 id="posts-title">최근 글</h2><label id="filter" hidden>글 검색 <input id="query" type="search" placeholder="제목 또는 태그"></label></div>
+{% for post in site.posts %}
+<article class="entry">
+<div class="meta"><time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%Y.%m.%d" }}</time>{% for tag in post.tags %}<span class="tag">{{ tag | escape }}</span>{% endfor %}</div>
+<h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3>
+<p>{{ post.description | escape }}</p>
+</article>
+{% else %}<p>아직 공개된 글이 없습니다.</p>{% endfor %}
+<p id="no-results" role="status" hidden>일치하는 글이 없습니다.</p>
+</section>
+<script>
+const articles = Array.from(document.querySelectorAll('.entry'));
+const query = document.querySelector('#query');
+if (articles.length) {
+  document.querySelector('#filter').hidden = false;
+  query.addEventListener('input', () => {
+    const term = query.value.trim().toLocaleLowerCase();
+    let count = 0;
+    for (const article of articles) {
+      article.hidden = !article.textContent.toLocaleLowerCase().includes(term);
+      if (!article.hidden) count++;
+    }
+    document.querySelector('#no-results').hidden = count > 0;
+  });
+}
+</script>
