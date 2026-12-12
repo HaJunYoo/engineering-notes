@@ -8,6 +8,12 @@ tags: [ClickHouse, MergeTree, 트랜잭션, 데이터 엔지니어링]
 
 ## INSERT 자체의 보장과 명시적 트랜잭션은 다르다
 
+<figure class="note-figure">
+  <img src="{{ '/assets/diagrams/clickhouse-insert-boundaries.svg' | relative_url }}" alt="INSERT 하나가 두 샤드와 세 파티션으로 나뉜다. 샤드와 파티션을 모두 한꺼번에 되돌리는 경계는 없다." width="480" height="277" loading="eager" decoding="async">
+  <figcaption>그림 1. 샤드 두 개를 가정한 예시. 파티션 안에서도 입력이 단일 블록인지 별도로 확인한다.</figcaption>
+</figure>
+
+
 | 적재 경로 | 어디까지 함께 성공하거나 실패하나? |
 | --- | --- |
 | 한 MergeTree 테이블, 한 파티션, 한 블록 | 공식 문서의 기본 사례다. 조건을 만족하면 그 블록은 일부 행만 반영되지 않는다. `BEGIN`은 필요 없다. |
@@ -61,6 +67,12 @@ ROLLBACK;
 1. **원본 배치와 저장 결과를 대조한다.** 배치 ID와 소스 오프셋을 기준으로, 해당 파티션·샤드에 기대한 이벤트가 실제로 들어갔는지 본다. 비동기 경로라면 아직 큐에 남아 있는지도 살핀다.
 2. **재시도 멱등성을 미리 설계한다.** 이벤트 ID나 적재 경로에 맞는 deduplication 설정을 사용하고, 동일한 요청을 다시 보냈을 때 중복이 없는지 테스트한다. 로그에 배치 ID를 남기는 것과 실제 중복 방지는 별개다. [ClickHouse INSERT 재시도 중복 제거 문서](https://clickhouse.com/docs/guides/developer/deduplicating-inserts-on-retries)
 3. **업무 원자성이 필요하면 원장에서 책임진다.** 두 주문 변경이 반드시 함께 성공해야 한다면 원장 DB에서 트랜잭션으로 묶고, ClickHouse는 커밋된 변경을 받아 분석한다.
+
+### «10만 건 요청»을 재시도할 때 전체 건수만 보면 안 되는 이유
+
+예를 들어 첫 시도에서 A 파티션은 성공하고 B 파티션은 누락됐다고 하자. 재시도에서 A가 중복되고 B가 여전히 누락되면, 두 파티션의 기대 건수가 같을 때 전체 행 수만 우연히 맞을 수 있다. 배치별 합계를 첫 점검으로 쓰더라도 **파티션·소스 이벤트 ID별로 누락과 중복을 따로** 확인해야 한다.
+
+블록 기반 deduplication을 쓴다면, 동일한 INSERT와 같은 블록 구성이 재시도에서 유지되는지, 중복 제거 이력이 보관되는 범위 안에서 재시도하는지 확인한다. 그 범위를 벗어난 장기 재처리에는 별도의 멱등 전략이 필요하다. [INSERT 재시도 중복 제거 문서](https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries)
 
 ## 복습과 다음 실험
 

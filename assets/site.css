@@ -34,3 +34,13 @@ footer{margin-top:4rem;padding-block:1.25rem 2rem;border-top:1px solid var(--rul
 .entry-tags{margin-top:.7rem}
 .tag{font-size:.83rem;min-height:1.8rem;border-radius:.4rem}
 @media(max-width:31rem){#filter{width:100%}#filter input{flex:1;min-width:0;width:auto}}
+
+/* Responsive, accessible illustrations in study notes */
+.note-figure{margin:1.35rem auto 1.65rem;width:100%;max-width:32rem}
+.note-figure img{display:block;width:100%;height:auto;border-radius:.85rem}
+.note-figure figcaption{margin:.5rem .15rem 0;font-size:.87rem;line-height:1.55;color:var(--muted)}
+.body{overflow-wrap:break-word}
+@media(max-width:34rem){
+  .body table{display:block;overflow-x:auto;max-width:100%;overflow-wrap:normal}
+  .body th,.body td{min-width:7rem}
+}

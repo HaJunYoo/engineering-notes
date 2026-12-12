@@ -43,6 +43,12 @@ SYSTEM START MERGES update_demo;
 
 ## UPDATE부터 조회, 병합까지
 
+<figure class="note-figure">
+  <img src="{{ '/assets/diagrams/clickhouse-update-lifecycle.svg' | relative_url }}" alt="UPDATE는 바뀐 값만 패치에 기록한다. SELECT는 원본에 패치를 적용하고, 이후 병합이 변경값을 데이터 part에 기록한다." width="480" height="297" loading="eager" decoding="async">
+  <figcaption>그림 1. 25에서 26으로 바뀐 예시. 조회에서 바뀐 값이 보이는 시점과 데이터 part가 다시 쓰이는 시점은 다르다.</figcaption>
+</figure>
+
+
 1. **쓰기:** 현재 보이는 데이터 part 스냅샷에서 조건에 맞는 행을 찾는다. 변경한 컬럼의 값에 행 위치와 버전 정보를 붙여 patch part를 쓴다. 명령은 patch 생성이 끝난 뒤 반환한다. 25.8의 [`InterpreterUpdateQuery::execute` 소스](https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/InterpreterUpdateQuery.cpp#L62-L99)를 보면, 설정과 엔진 지원 여부를 검사하고 테이블의 `updateLightweight` 경로로 넘긴다.
 2. **읽기:** 그 patch가 보이는 이후의 일반 `SELECT`는 원본 행에 새 값을 덮어 보여준다. 물리적인 병합을 기다리거나 `FINAL`을 붙일 필요가 없다. 이 설명이 다른 복제본에서도 즉시 보인다는 보장이나 여러 문장을 묶는 트랜잭션을 뜻하지는 않는다.
 3. **병합과 정리:** 이후 병합이나 mutation이 변경값을 새 데이터 part에 반영한다. 적용 대상인 활성 part에 변경이 모두 반영되면, 더 이상 필요 없는 patch가 정리된다.
@@ -79,6 +85,10 @@ SYSTEM START MERGES update_demo;
 1. **대상:** 서버 버전·테이블 엔진·설정을 확인하고, 업데이트 전 같은 `WHERE`로 대상 행 수와 값을 대조한다. 같은 값으로 정정할 ID는 작은 배치로 묶는다.
 2. **가시성과 정합성:** 실행 노드에서 새 값이 보이는 시점과 대시보드가 실제로 읽는 분산·복제 경로에서 보이는 시점을 확인한다. 원장 변경이라면 원장 커밋, ClickHouse 반영, 대시보드 관측 시점을 같은 이벤트 ID로 기록하면 어디서 늦는지 구분할 수 있다. 한 번의 `UPDATE`가 반환됐다고 해서 여러 샤드나 후속 집계까지 함께 반영되는 트랜잭션이 생기는 건 아니다. [ClickHouse의 트랜잭션과 INSERT 보장](https://clickhouse.com/docs/concepts/features/operations/insert/transactions)
 3. **비용:** 대표 SELECT의 p95와 읽은 행 수, 활성 patch part의 수와 바이트를 배치 전후로 비교한다. 패치가 쌓이는 동안 조회가 느려진다면, UPDATE 자체가 빨라도 배치 크기와 적용 방식을 다시 본다.
+
+### 수정한 행이 적어도 느릴 수 있는 두 구간
+
+**업데이트 대상 탐색**과 **패치가 남은 테이블 조회**를 따로 본다. 전자가 느리면 `WHERE`가 실제로 읽은 행·바이트와 대상이 여러 part로 흩어졌는지부터 확인한다. UPDATE가 빠른데 후자가 느리면 같은 조회를 패치가 없을 때, 패치가 쌓였을 때, 변경이 병합에 반영된 뒤에 나눠 측정한다. 캐시나 부하가 크게 다른 시간대의 p95를 그대로 비교하면 패치의 영향을 분리하기 어렵다. [공식 성능 유의사항](https://clickhouse.com/docs/reference/statements/update#performance-considerations)
 
 ## 복습과 다음 실험
 

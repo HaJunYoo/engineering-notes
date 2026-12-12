@@ -24,6 +24,12 @@ Pod가 재시작돼도 디스크와 오브젝트 스토리지에 저장된 데�
 
 ### 왜 헬스체크까지 실패했나
 
+<figure class="note-figure">
+  <img src="{{ '/assets/diagrams/kakao-restart-loop.svg' | relative_url }}" alt="콜드 part 메타데이터 로딩 지연으로 쿼리가 대기해 서버 풀이 포화되고, liveness 실패로 Pod가 다시 시작된다." width="480" height="382" loading="eager" decoding="async">
+  <figcaption>그림 1. 발표에서 설명한 재시작 악순환. 점선은 Pod 재시작이 테이블 로딩을 다시 일으키는 경로다.</figcaption>
+</figure>
+
+
 1. 비동기 DB 로딩에서는 서버가 먼저 연결을 받는다. 아직 준비되지 않은 테이블을 조회하거나 적재하려는 요청은 테이블이 열릴 때까지 대기한다.
 2. 대기 중인 SELECT·INSERT·분산 서브쿼리가 서버 풀의 연결 처리 스레드를 점유했다. 카카오 구성에서는 HTTP liveness 검사도 같은 풀을 사용했다. **CPU가 쿼리를 처리하느라 꽉 찬 것이 아니라, 스레드가 로딩을 기다리다 소진된 것**이다.
 3. 검사 요청에 스레드를 내줄 수 없게 되자 kubelet은 컨테이너를 재시작했다. 로딩을 끝내기 전에 다시 시작하므로 다음 시도에서도 같은 로딩과 대기가 반복됐다. [영상 7:12–10:11](https://www.youtube.com/watch?v=SL06w0M2fbM&t=432s)
@@ -52,6 +58,12 @@ MergeTree의 part는 기존 파일 뒤에 데이터를 덧붙이는 단위가 �
 
 ### Keeper 응답을 줄이고, part 생성 자체도 줄였다
 
+<figure class="note-figure">
+  <img src="{{ '/assets/diagrams/kakao-ingest-paths.svg' | relative_url }}" alt="분산 테이블에서 여러 샤드로 나누던 쓰기에서 GSLB를 거쳐 한 샤드의 로컬 테이블에 쓰는 방식으로 변경했다." width="480" height="290" loading="lazy" decoding="async">
+  <figcaption>그림 2. 적재 경로의 변화. 같은 샤드로 가는 큐 파일을 묶는 중간 개선은 표에 따로 설명했다.</figcaption>
+</figure>
+
+
 | 변경 | 무엇을 해결했나 | 남은 점검 |
 | --- | --- | --- |
 | 같은 가용 영역의 Keeper 우선 연결 | 노드별 라운드로빈이 클러스터 전체에선 연결을 고르게 나누지 못했다. 같은 영역을 우선해 존 간 왕복과 연결 편중을 완화했다. | 존 장애 시 다른 Keeper로 연결이 넘어가는지 본다. |
@@ -62,6 +74,12 @@ MergeTree의 part는 기존 파일 뒤에 데이터를 덧붙이는 단위가 �
 [영상 18:05–21:38](https://www.youtube.com/watch?v=SL06w0M2fbM&t=1085s) · [Distributed 백그라운드 전송 설정](https://clickhouse.com/docs/reference/engines/table-engines/special/distributed)
 
 **로컬 적재 전환 뒤 발표에서 보고한 변화**는 **part 생성 약 86% 감소, 병합 횟수 약 78% 감소, Keeper 트랜잭션 약 38% 감소**였다. 발표는 앞선 개선과 함께 전환 결과를 설명하며, 이 숫자를 다른 환경에서 재현할 수 있다는 뜻은 아니다. 또한 병합 횟수가 줄었다는 숫자만으로는 좋은 결과인지 알 수 없다. 활성 part와 복제 지연이 안정적인 상태에서 적은 병합으로 같은 데이터를 처리할 때 의미가 있다. [영상 21:38–22:12](https://www.youtube.com/watch?v=SL06w0M2fbM&t=1298s)
+
+
+<figure class="note-figure">
+  <img src="{{ '/assets/diagrams/kakao-reported-reductions.svg' | relative_url }}" alt="카카오 발표 기준 part 생성 약 86%, 병합 횟수 약 78%, Keeper 트랜잭션 약 38% 감소." width="480" height="288" loading="lazy" decoding="async">
+  <figcaption>그림 3. 발표에서 보고한 전환 후 상대 감소율. 전환 전 절대 건수와 측정 기간은 이 글에서 확인하지 못했다.</figcaption>
+</figure>
 
 ## 운영에 가져갈 점검 순서
 
