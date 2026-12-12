@@ -3,7 +3,7 @@ layout: base
 ---
 <article class="prose">
 <a class="back" href="{{ '/' | relative_url }}">← 글 목록</a>
-<div class="meta"><time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%Y.%m.%d" }}</time>{% for tag in page.tags %}<span class="tag">{{ tag | escape }}</span>{% endfor %}</div>
+<div class="meta"><time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%Y.%m.%d" }}</time>{% for tag in page.tags %}<a class="tag" href="{{ '/' | relative_url }}?tag={{ tag | url_encode }}#posts">{{ tag | escape }}</a>{% endfor %}</div>
 <h1>{{ page.title | escape }}</h1>
 {% if page.description %}<p class="dek">{{ page.description | escape }}</p>{% endif %}
 <div class="body">{{ content }}</div>
