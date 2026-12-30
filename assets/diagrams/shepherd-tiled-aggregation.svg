@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 455" role="img" aria-labelledby="title desc">
+<title id="title">Read-time aggregation and tiled aggregation</title><desc id="desc">원시 이벤트 읽기와 시간 타일 사전 집계의 차이. 아래에서 두 경로의 조회 작업량을 비교한다.</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="#526174"/></marker></defs>
+<rect width="480" height="455" rx="14" fill="#f8fafc"/><g font-family="system-ui,sans-serif" fill="#172b4d">
+<text x="240" y="28" text-anchor="middle" font-size="17" font-weight="700">윈도우 집계, 어디서 계산할까?</text>
+<rect x="12" y="43" width="222" height="35" rx="8" fill="#e2e8f0"/><rect x="246" y="43" width="222" height="35" rx="8" fill="#d1fae5"/>
+<text x="123" y="66" text-anchor="middle" font-size="13" font-weight="700">A. Untiled · 요청 중심</text><text x="357" y="66" text-anchor="middle" font-size="13" font-weight="700">B. Tiled · 쓰기 중심</text>
+<g text-anchor="middle" font-size="13">
+<rect x="32" y="92" width="182" height="38" rx="7" fill="#fff" stroke="#94a3b8"/><text x="123" y="116">Kafka 이벤트</text>
+<rect x="266" y="92" width="182" height="38" rx="7" fill="#fff" stroke="#94a3b8"/><text x="357" y="116">Kafka 이벤트</text>
+<rect x="32" y="155" width="182" height="47" rx="7" fill="#fff" stroke="#94a3b8"/><text x="123" y="173">필드 변환·필터</text><text x="123" y="190" font-size="11">row 별 기록</text>
+<rect x="266" y="155" width="182" height="47" rx="7" fill="#dcfce7" stroke="#15803d"/><text x="357" y="173">Flink keyed state</text><text x="357" y="190" font-size="11">길이 Δ의 시간 타일</text>
+<rect x="32" y="227" width="182" height="64" rx="7" fill="#fff" stroke="#94a3b8"/><text x="123" y="244">KV: 이벤트 목록</text>
+<g fill="#64748b"><circle cx="66" cy="261" r="4"/><circle cx="78" cy="261" r="4"/><circle cx="90" cy="261" r="4"/><circle cx="102" cy="261" r="4"/><circle cx="114" cy="261" r="4"/><circle cx="126" cy="261" r="4"/><circle cx="138" cy="261" r="4"/><circle cx="150" cy="261" r="4"/><circle cx="162" cy="261" r="4"/><circle cx="174" cy="261" r="4"/></g><text x="123" y="281" font-size="11">각 이벤트의 값과 시각</text>
+<rect x="266" y="227" width="182" height="64" rx="7" fill="#fff" stroke="#15803d"/><text x="357" y="244">KV: 시간별 집계 상태</text>
+<g fill="#bbf7d0" stroke="#15803d"><rect x="285" y="253" width="36" height="17" rx="4"/><rect x="339" y="253" width="36" height="17" rx="4"/><rect x="393" y="253" width="36" height="17" rx="4"/></g><g font-size="10"><text x="303" y="265">7</text><text x="357" y="265">11</text><text x="411" y="265">5</text></g><text x="357" y="283" font-size="11">구간별 count / sum 등</text>
+<rect x="32" y="315" width="182" height="52" rx="7" fill="#fff" stroke="#94a3b8"/><text x="123" y="335">Fetcher</text><text x="123" y="353" font-size="12">이벤트 조회 + 집계</text>
+<rect x="266" y="315" width="182" height="52" rx="7" fill="#dcfce7" stroke="#15803d"/><text x="357" y="335">Fetcher</text><text x="357" y="353" font-size="12">타일 조회 + 병합</text>
+<rect x="32" y="391" width="182" height="45" rx="7" fill="#e2e8f0"/><rect x="266" y="391" width="182" height="45" rx="7" fill="#d1fae5"/><text x="123" y="409" font-size="12" font-weight="700">조회 작업량 O(N)</text><text x="123" y="426" font-size="11">N = 윈도우 내 이벤트 수</text><text x="357" y="409" font-size="12" font-weight="700">조회 작업량 O(K)</text><text x="357" y="426" font-size="11">K = 읽는 타일 수</text>
+</g><g stroke="#526174" stroke-width="1.5" marker-end="url(#a)"><path d="M123 130V152"/><path d="M123 202V224"/><path d="M123 291V312"/><path d="M123 367V388"/><path d="M357 130V152"/><path d="M357 202V224"/><path d="M357 291V312"/><path d="M357 367V388"/></g></g></svg>
