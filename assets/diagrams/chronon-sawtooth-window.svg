@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="345" viewBox="0 0 480 345" role="img" aria-labelledby="title"><title id="title">Sawtooth window: 기준 시간과 실제 범위</title><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#64748b"/></marker></defs><rect width="480" height="345" rx="12" fill="#f8fafc"/><g font-family="system-ui,sans-serif" fill="#172b4d">
+<text x="240" y="26" font-size="17" text-anchor="middle" font-weight="700">1시간 집계, 10분 hop 예시</text>
+<text x="240" y="46" font-size="12" text-anchor="middle">요청: 10:37 · 설명용 시간축</text>
+<g font-size="11" text-anchor="middle"><text x="66" y="79">09:30</text><text x="106" y="79">09:37</text><text x="408" y="79">10:30</text><text x="448" y="79">10:37</text></g>
+<path d="M66 89H448" stroke="#94a3b8" stroke-width="1.5"/>
+<path d="M66 87V250" stroke="#94a3b8" stroke-dasharray="3 4"/><path d="M106 87V250" stroke="#94a3b8" stroke-dasharray="3 4"/><path d="M408 87V250" stroke="#94a3b8" stroke-dasharray="3 4"/><path d="M448 87V250" stroke="#94a3b8" stroke-dasharray="3 4"/>
+<text x="14" y="110" font-size="13" font-weight="600">Sliding · 정확한 60분</text>
+<rect x="106" y="120" width="342" height="24" rx="4" fill="#bfdbfe" stroke="#2563eb"/>
+<text x="277" y="136" font-size="12" text-anchor="middle">[09:37, 10:37)</text>
+<text x="14" y="166" font-size="13" font-weight="600">Hopping · 닫힌 6개 hop</text>
+<rect x="66" y="176" width="55" height="24" rx="3" fill="#e2e8f0" stroke="#64748b"/><rect x="123" y="176" width="55" height="24" rx="3" fill="#e2e8f0" stroke="#64748b"/><rect x="180" y="176" width="55" height="24" rx="3" fill="#e2e8f0" stroke="#64748b"/><rect x="237" y="176" width="55" height="24" rx="3" fill="#e2e8f0" stroke="#64748b"/><rect x="294" y="176" width="55" height="24" rx="3" fill="#e2e8f0" stroke="#64748b"/><rect x="351" y="176" width="55" height="24" rx="3" fill="#e2e8f0" stroke="#64748b"/>
+<text x="237" y="192" font-size="12" text-anchor="middle">[09:30, 10:30)</text>
+<text x="14" y="222" font-size="13" font-weight="600">Sawtooth · 최신 head 포함</text>
+<rect x="66" y="232" width="342" height="24" rx="4" fill="#d1fae5" stroke="#15803d"/><rect x="408" y="232" width="40" height="24" rx="4" fill="#fef3c7" stroke="#b45309"/>
+<text x="237" y="248" font-size="12" text-anchor="middle">[09:30, 10:30) 집계 상태</text>
+<text x="428" y="248" font-size="11" text-anchor="middle">head</text>
+<rect x="15" y="273" width="450" height="57" rx="8" fill="#fff" stroke="#cbd5e1"/>
+<text x="240" y="291" text-anchor="middle" font-size="12" font-weight="600">최신 7분을 반영하지만 오래된 7분도 포함</text>
+<text x="240" y="309" text-anchor="middle" font-size="12">hop 크기는 정확도 · 상태 크기 · 비용의 절충</text>
+<text x="240" y="322" text-anchor="middle" font-size="10" fill="#64748b">실제 Chronon의 해상도·타일 설정에 따라 달라짐</text></g></svg>
