@@ -39,7 +39,7 @@ tags: [Feature Store, 추천 시스템, Transformer, Flink, FDS, 데이터 엔�
 데이터 플랫폼이 해결해야 할 범위와 모델의 역할을 분리해 보면 다음과 같다.
 
 <figure>
-  <img src="{{ '/assets/diagrams/sequence-feature-serving.svg' | relative_url }}" width="480" height="630" loading="eager" decoding="async" alt="이벤트 로그에서 스트림 처리로 유입된 데이터가 오프라인 이력과 온라인 스냅샷으로 분기된다. 같은 버전의 정의를 학습 생성기와 서빙 게이트웨이에서 사용하고 사용자 이력을 요청마다 한 번 조회해 후보 및 컨텍스트와 결합한다.">
+  <img src="{{ '/assets/diagrams/sequence-feature-serving.svg' | relative_url }}" width="480" height="630" style="max-width:100%;height:auto;" loading="eager" decoding="async" alt="이벤트 로그에서 스트림 처리로 유입된 데이터가 오프라인 이력과 온라인 스냅샷으로 분기된다. 같은 버전의 정의를 학습 생성기와 서빙 게이트웨이에서 사용하고 사용자 이력을 요청마다 한 번 조회해 후보 및 컨텍스트와 결합한다.">
   <figcaption>그림 1. 설명용으로 설계한 시퀀스 피처 데이터 경로. 피처 스토어는 검증된 이력 및 그 시간 계약을 제공하고 모델은 후보·컨텍스트와 조합한다. DoorDash 원문 도판이 아니다.</figcaption>
 </figure>
 
@@ -115,7 +115,7 @@ PIT(Point-in-Time) 조인은 미래 데이터가 학습 예시에 들어가지 �
 요청 시각 t=5에서 K=3인 시퀀스를 생성할 때 먼저 event_time < t, visible_time ≤ t를 적용하고, 정렬 후 최신 K개를 선택한다. 결과는 U1=[a,c,d], U2=[f,g,h]다. t=7에서 K=4라면 U1=[a,b,c,d], U2=[e,f,g,h]가 된다.
 
 <figure>
-  <img src="{{ '/assets/diagrams/sequence-feature-visibility.svg' | relative_url }}" width="480" height="350" loading="eager" decoding="async" alt="b 이벤트 발생 시각은 2지만 조회 가능 시각은 6이다. 5 시점 요청에는 a c d만 포함되며 7 시점에는 b가 발생 순서에 맞게 포함된다.">
+  <img src="{{ '/assets/diagrams/sequence-feature-visibility.svg' | relative_url }}" width="480" height="350" style="max-width:100%;height:auto;" loading="eager" decoding="async" alt="b 이벤트 발생 시각은 2지만 조회 가능 시각은 6이다. 5 시점 요청에는 a c d만 포함되며 7 시점에는 b가 발생 순서에 맞게 포함된다.">
   <figcaption>그림 2. U1의 합성 예시. 늦은 b는 다음 요청의 순서를 바꿀 수 있지만 이전 요청의 피처에 소급해 들어가면 안 된다. c와 d는 같은 발생 시각에서 event ID로 정렬한다.</figcaption>
 </figure>
 
