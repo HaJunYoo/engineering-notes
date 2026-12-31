@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="630" viewBox="0 0 480 630" role="img" aria-labelledby="title desc">
+<title id="title">Sequence feature serving design</title><desc id="desc">Events flow into a keyed processor and two stores. Offline reconstruction and online response use a shared versioned definition. The online gateway fetches a user history once and joins candidate and context features for ranking.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#52667a"/></marker></defs>
+<rect width="480" height="630" rx="16" fill="#f5f8fc"/>
+<g font-family="system-ui,sans-serif" text-anchor="middle" fill="#15314b">
+<text x="240" y="31" font-size="18" font-weight="700">Sequence feature contract</text>
+<rect x="92" y="49" width="296" height="51" rx="9" fill="#e1eaf8" stroke="#6684af"/><text x="240" y="69" font-size="14" font-weight="700">Event log</text><text x="240" y="88" font-size="12">id · entity · action · event time</text>
+<path d="M240 100V119" stroke="#52667a" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="80" y="122" width="320" height="62" rx="9" fill="#dceee8" stroke="#4b8b76"/><text x="240" y="144" font-size="14" font-weight="700">Keyed stream processor</text><text x="240" y="164" font-size="12">dedup · stable order · bounded state</text>
+<path d="M240 184V207H126V223M240 207H354V223" stroke="#52667a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="26" y="226" width="200" height="70" rx="9" fill="#fff" stroke="#6684af"/><text x="126" y="247" font-size="14" font-weight="700">Offline history</text><text x="126" y="266" font-size="12">event + visibility time</text><text x="126" y="282" font-size="12">revision log</text>
+<rect x="254" y="226" width="200" height="70" rx="9" fill="#fff" stroke="#4b8b76"/><text x="354" y="247" font-size="14" font-weight="700">Online snapshot</text><text x="354" y="266" font-size="12">latest K + revision</text><text x="354" y="282" font-size="12">atomic replace / CAS</text>
+<rect x="65" y="319" width="350" height="54" rx="8" fill="#fff4cf" stroke="#ba8f31"/><text x="240" y="340" font-size="14" font-weight="700">Versioned definition</text><text x="240" y="359" font-size="12">cutoff · ordering · cap · mask · fallback</text>
+<path d="M126 296V316M354 296V316M126 373V394M354 373V394" stroke="#52667a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="26" y="398" width="200" height="62" rx="9" fill="#e1eaf8" stroke="#6684af"/><text x="126" y="421" font-size="14" font-weight="700">Training builder</text><text x="126" y="442" font-size="12">as-of request time</text>
+<rect x="254" y="398" width="200" height="62" rx="9" fill="#dceee8" stroke="#4b8b76"/><text x="354" y="421" font-size="14" font-weight="700">Serving gateway</text><text x="354" y="442" font-size="12">one user history per request</text>
+<path d="M354 460V483" stroke="#52667a" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="254" y="486" width="200" height="51" rx="8" fill="#fff" stroke="#52667a"/><text x="354" y="507" font-size="13" font-weight="700">Candidate + context</text><text x="354" y="524" font-size="12">combine in ranker</text>
+<path d="M354 537V554" stroke="#52667a" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="254" y="558" width="200" height="43" rx="8" fill="#dceee8" stroke="#4b8b76"/><text x="354" y="584" font-size="14" font-weight="700">Scores + audit pointer</text>
+<text x="126" y="502" font-size="12" fill="#52667a">Training and serving</text><text x="126" y="519" font-size="12" fill="#52667a">share semantics, not</text><text x="126" y="536" font-size="12" fill="#52667a">necessarily storage.</text>
+</g></svg>
