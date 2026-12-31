@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="350" viewBox="0 0 480 350" role="img" aria-labelledby="title desc">
+<title id="title">Event time and visibility time</title><desc id="desc">Event b occurred at time 2 but became visible at time 6. The request at time 5 must not see b. The request at 7 may see b in its original event-time order.</desc>
+<rect width="480" height="350" rx="16" fill="#f5f8fc"/>
+<g font-family="system-ui,sans-serif" fill="#15314b" text-anchor="middle">
+<text x="240" y="30" font-size="18" font-weight="700">Late event changes future reads only</text>
+<text x="86" y="63" font-size="12" text-anchor="start">Event time</text>
+<text x="86" y="165" font-size="12" text-anchor="start">Visible time</text>
+<g stroke="#7890a4" stroke-width="2"><path d="M96 102H432M96 202H432"/></g>
+<g font-size="12"><text x="96" y="123">1</text><text x="152" y="123">2</text><text x="208" y="123">3</text><text x="264" y="123">4</text><text x="320" y="123">5</text><text x="376" y="123">6</text><text x="432" y="123">7</text><text x="96" y="224">1</text><text x="208" y="224">3</text><text x="264" y="224">4</text><text x="320" y="224">5</text><text x="376" y="224">6</text><text x="432" y="224">7</text></g>
+<g stroke="#aac0b7" stroke-width="2" fill="none"><path d="M96 102V202M208 102V202M224 102L264 202"/></g>
+<path d="M152 102L376 202" stroke="#b46a32" stroke-width="2.5" stroke-dasharray="6 5"/>
+<g fill="#30765d"><circle cx="96" cy="102" r="6"/><circle cx="208" cy="102" r="6"/><circle cx="224" cy="102" r="6"/><circle cx="96" cy="202" r="6"/><circle cx="208" cy="202" r="6"/><circle cx="264" cy="202" r="6"/></g>
+<g fill="#b46a32"><circle cx="152" cy="102" r="6"/><circle cx="376" cy="202" r="6"/></g>
+<g font-size="13" font-weight="700"><text x="96" y="89">a</text><text x="152" y="89" fill="#9b4d17">b</text><text x="216" y="89">c,d</text><text x="96" y="190">a</text><text x="208" y="190">c</text><text x="264" y="190">d</text><text x="376" y="190" fill="#9b4d17">b</text></g>
+<path d="M320 76V239" stroke="#52667a" stroke-width="2" stroke-dasharray="4 4"/><text x="320" y="65" font-size="12" font-weight="700">Request 5</text>
+<rect x="20" y="252" width="210" height="70" rx="8" fill="#e1eaf8" stroke="#6684af"/><text x="125" y="275" font-size="14" font-weight="700">t = 5, K = 3</text><text x="125" y="299" font-size="16">[ a, c, d ]</text>
+<rect x="250" y="252" width="210" height="70" rx="8" fill="#dceee8" stroke="#4b8b76"/><text x="355" y="275" font-size="14" font-weight="700">t = 7, K = 4</text><text x="355" y="299" font-size="16">[ a, b, c, d ]</text></g></svg>
