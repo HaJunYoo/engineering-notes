@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640" viewBox="0 0 480 640" role="img" aria-labelledby="title desc">
+  <title id="title">추천 서빙과 Bandit 보상 피드백</title>
+  <desc id="desc">후보 검색, 랭킹, MMR 일반 슬롯 구성, MAB 탐색 슬롯 선택, 최종 노출, 보상 귀속과 정책 상태 갱신의 흐름.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L6 3 L0 6" fill="none" stroke="#52627a" stroke-width="1.4"/></marker>
+    <marker id="feedback" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L6 3 L0 6" fill="none" stroke="#9a5a17" stroke-width="1.4"/></marker>
+  </defs>
+  <rect x="1" y="1" width="478" height="638" rx="16" fill="#f8fafc" stroke="#c7d2e0"/>
+  <g font-family="Arial, sans-serif" font-size="18" text-anchor="middle" fill="#142137">
+    <text x="240" y="32" font-size="20" font-weight="bold">추천 서빙과 보상 학습</text>
+    <rect x="40" y="50" width="400" height="66" rx="10" fill="#e6edf6" stroke="#9aadc5"/>
+    <text x="240" y="77" font-weight="bold">후보 검색 · 필터</text><text x="240" y="99" font-size="15">개인화 + 인기 + 신규 기사</text>
+    <path d="M240 116 V135" stroke="#52627a" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="40" y="138" width="400" height="61" rx="10" fill="#e6edf6" stroke="#9aadc5"/>
+    <text x="240" y="163" font-weight="bold">Ranking Model</text><text x="240" y="184" font-size="15">후보마다 예상 보상 / 관련성 점수</text>
+    <path d="M240 199 V218" stroke="#52627a" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="40" y="222" width="400" height="80" rx="10" fill="#d9f1e5" stroke="#75a990"/>
+    <text x="240" y="248" font-weight="bold">MMR · 일반 슬롯</text><text x="240" y="270" font-size="15">관련성 − 중복 페널티</text><text x="240" y="290" font-size="15">일반 목록에서 유사 기사 완화</text>
+    <path d="M240 302 V321" stroke="#52627a" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="40" y="325" width="334" height="82" rx="10" fill="#ffecd3" stroke="#c49352"/>
+    <text x="207" y="350" font-weight="bold">MAB · 탐색 슬롯</text><text x="207" y="371" font-size="15">제약 통과 후보 중 행동 선택</text><text x="207" y="392" font-size="15">정책 상태와 불확실성 반영</text>
+    <path d="M207 407 V428" stroke="#52627a" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="40" y="431" width="334" height="69" rx="10" fill="#e6edf6" stroke="#9aadc5"/>
+    <text x="207" y="455" font-weight="bold">최종 추천 · 실제 노출</text><text x="207" y="478" font-size="15">일반 목록 + 탐색 / 확률 기록</text>
+    <path d="M207 500 V520" stroke="#52627a" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="40" y="523" width="334" height="80" rx="10" fill="#fff3e3" stroke="#c49352"/>
+    <text x="207" y="549" font-weight="bold">보상 귀속 · 상태 갱신</text><text x="207" y="570" font-size="15">노출 ID + 실제 사용자 반응</text><text x="207" y="591" font-size="15">다음 결정에서 새 상태 조회</text>
+    <path d="M374 565 H427 V365 H377" fill="none" stroke="#9a5a17" stroke-width="2.5" stroke-dasharray="7 4" marker-end="url(#feedback)"/>
+    <text x="452" y="466" font-size="15" fill="#9a5a17" transform="rotate(-90 452 466)">피드백 루프</text>
+    <text x="240" y="624" font-size="13" fill="#52627a">설명용 구성 · 탐색 위치와 개수는 정책에 따라 결정</text>
+  </g>
+</svg>
