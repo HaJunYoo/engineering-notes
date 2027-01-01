@@ -6,7 +6,7 @@ import re
 import sys
 import yaml
 
-def check(root):
+def check(root, require_references=()):
     errors, warnings = [], []
     posts = sorted((root / "_posts").rglob("*.md"))
     if not posts:
@@ -15,6 +15,8 @@ def check(root):
     ids = [t["id"] for t in tracks]
     if len(set(ids)) != len(ids):
         errors.append("_data/learning_tracks.yml: duplicate track ID")
+    requested_refs = {Path(p).as_posix() for p in require_references}
+    matched_refs = set()
     slugs = set()
     seen_order = set()
     records = []
@@ -80,6 +82,22 @@ def check(root):
             issue(path, "add at least two H2 sections")
         if not re.search(r"https?://", plain):
             issue(path, "include source/reference links")
+        if path.as_posix() in requested_refs:
+            matched_refs.add(path.as_posix())
+            # A presence check only. Claim-to-source accuracy remains a manual gate.
+            ref_heading = re.search(r"(?m)^## (?:\d+[.)]\s*)?(?:참고 자료|참고자료|레퍼런스|References|출처)[^\n]*$", plain, re.I)
+            if not ref_heading:
+                issue(path, "missing reference H2 section")
+            else:
+                before = plain[:ref_heading.start()]
+                after = plain[ref_heading.end():]
+                ref_body = re.split(r"(?m)^## ", after, maxsplit=1)[0]
+                external = r"https?://[^\s)<>]+"
+                if not re.search(external, before):
+                    issue(path, "add in-body links for technical claims")
+                if not re.search(external, ref_body):
+                    issue(path, "add original source links in references section")
+
         for image in re.findall(r"<img\b[^>]*>", plain, re.S):
             if not re.search(r'\balt="[^"]+"', image):
                 issue(path, "HTML image missing meaningful alt")
@@ -98,14 +116,18 @@ def check(root):
         for slug in re.findall(r"""['"]/notes/([^/'"]+)/?['"]\s*\|\s*relative_url""", body):
             if slug not in slugs:
                 issue(path, f"broken note link {slug}")
+    for unknown in sorted(requested_refs - matched_refs):
+        issue(unknown, "reference check target not found or invalid")
     return errors, warnings
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--require-references", action="append", default=[], metavar="POST_PATH",
+                        help="Require source links in body and a reference section for this changed post; repeat for multiple posts")
     args = parser.parse_args()
     try:
-        errors, warnings = check(args.root)
+        errors, warnings = check(args.root, args.require_references)
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
