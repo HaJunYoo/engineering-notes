@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 410" width="760" height="410" role="img" aria-labelledby="title desc">
+  <title id="title">일반 챗봇과 Always-on Agent의 실행 시간 비교</title>
+  <desc id="desc">챗봇은 사용자가 질문할 때 응답한다. Always-on Agent는 예약, 승인, 외부 이벤트에서 깨어나 일하고 상태를 저장한 뒤 대기한다.</desc>
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#475569" d="M0 0 L8 4 L0 8z"/></marker>
+  </defs>
+  <rect width="760" height="410" rx="20" fill="#f8fafc"/>
+  <g font-family="system-ui, 'Noto Sans KR', sans-serif" fill="#182b40">
+    <text x="34" y="46" font-size="27" font-weight="700">실행 구간과 대기 구간</text>
+    <text x="34" y="85" font-size="21" font-weight="650">일반 챗봇</text>
+    <path d="M38 135 H720" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 6" marker-end="url(#arr)"/>
+    <rect x="85" y="110" width="142" height="50" rx="10" fill="#e2e8f0" stroke="#64748b"/>
+    <text x="156" y="130" font-size="18" text-anchor="middle">질문 → 응답</text>
+    <text x="156" y="150" font-size="15" text-anchor="middle">LLM 실행</text>
+    <text x="465" y="123" font-size="17" text-anchor="middle" fill="#465568">다음 질문 대기</text>
+    <path d="M34 183 H726" stroke="#cbd5e1"/>
+    <text x="34" y="220" font-size="21" font-weight="650">Always-on Agent</text>
+    <path d="M38 285 H720" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 6" marker-end="url(#arr)"/>
+    <g fill="#dbeafe" stroke="#2563eb" stroke-width="1.4">
+      <rect x="55" y="254" width="150" height="62" rx="10"/>
+      <rect x="305" y="254" width="150" height="62" rx="10"/>
+      <rect x="555" y="254" width="150" height="62" rx="10"/>
+    </g>
+    <g font-size="19" text-anchor="middle" font-weight="650">
+      <text x="130" y="245">09:00 예약</text>
+      <text x="380" y="245">11:30 승인</text>
+      <text x="630" y="245">외부 이벤트</text>
+      <text x="130" y="279">릴리스 확인</text>
+      <text x="380" y="279">게시 단계</text>
+      <text x="630" y="279">새 작업</text>
+    </g>
+    <g font-size="16" text-anchor="middle" fill="#244b82">
+      <text x="130" y="301">Run 1</text><text x="380" y="301">Run 2</text><text x="630" y="301">Run 3</text>
+    </g>
+    <path d="M130 316 V342 H630 V316 M380 316 V342" fill="none" stroke="#15803d" stroke-width="2.5"/>
+    <rect x="145" y="342" width="470" height="45" rx="9" fill="#dcfce7" stroke="#15803d"/>
+    <text x="380" y="370" font-size="20" text-anchor="middle" font-weight="650">영속 상태 · 목표 · 진행 기록 · 예약</text>
+    <text x="255" y="308" text-anchor="middle" font-size="16" fill="#465568">대기</text>
+    <text x="505" y="308" text-anchor="middle" font-size="16" fill="#465568">대기</text>
+  </g>
+</svg>

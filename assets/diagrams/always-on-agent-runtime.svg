@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 690" width="760" height="690" role="img" aria-labelledby="title desc">
+  <title id="title">이벤트 기반 Always-on Agent 런타임 구조</title>
+  <desc id="desc">사용자 메시지, 웹훅, 타이머를 Inbox에 입력한다. 워커가 실행하며 영속 상태에 접근하고 도구 호출 시 권한을 확인한다. 완료나 승인 요청은 Outbox를 통하여 전달된다.</desc>
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#475569"/></marker>
+    <marker id="g" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#15803d"/></marker>
+  </defs>
+  <rect width="760" height="690" rx="20" fill="#f8fafc"/>
+  <g font-family="system-ui, 'Noto Sans KR', sans-serif" fill="#182b40">
+    <text x="32" y="43" font-weight="700" font-size="25">상시 에이전트의 실행 경로</text>
+    <g fill="#e2e8f0" stroke="#94a3b8">
+      <rect x="32" y="62" width="200" height="64" rx="10"/>
+      <rect x="280" y="62" width="200" height="64" rx="10"/>
+      <rect x="528" y="62" width="200" height="64" rx="10"/>
+    </g>
+    <g font-size="21" font-weight="600" text-anchor="middle">
+      <text x="132" y="89">사용자</text><text x="132" y="112" font-size="16">메시지 · 승인</text>
+      <text x="380" y="89">외부 이벤트</text><text x="380" y="112" font-size="16">Webhook</text>
+      <text x="628" y="89">Timers</text><text x="628" y="112" font-size="16">스케줄러</text>
+    </g>
+    <g fill="none" stroke="#475569" stroke-width="2.4" marker-end="url(#a)">
+      <path d="M132 126 V147 H258 V167"/>
+      <path d="M380 126 V167"/>
+      <path d="M628 126 V147 H502 V167"/>
+    </g>
+    <rect x="182" y="169" width="396" height="72" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="380" y="199" font-size="24" font-weight="700" text-anchor="middle">Event Inbox</text>
+    <text x="380" y="226" font-size="18" text-anchor="middle">입력 이벤트 영속화 · 중복 제거</text>
+    <path d="M380 241 V274" stroke="#475569" stroke-width="2.5" marker-end="url(#a)"/>
+    <text x="395" y="262" font-size="15">실행 대기열</text>
+    <rect x="258" y="278" width="244" height="125" rx="12" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+    <text x="380" y="315" font-size="23" font-weight="700" text-anchor="middle">Worker / Run</text>
+    <text x="380" y="345" font-size="19" text-anchor="middle">LLM + 도구 선택</text>
+    <text x="380" y="374" font-size="17" text-anchor="middle">진행 · 완료 · 대기</text>
+    <rect x="24" y="278" width="186" height="125" rx="12" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+    <text x="117" y="311" font-size="22" font-weight="700" text-anchor="middle">State</text>
+    <text x="117" y="337" font-size="18" text-anchor="middle">Memory</text>
+    <text x="117" y="362" font-size="17" text-anchor="middle">체크포인트</text>
+    <text x="117" y="384" font-size="16" text-anchor="middle">작업 기록</text>
+    <path d="M214 341 H254" stroke="#15803d" stroke-width="2.5" marker-start="url(#g)" marker-end="url(#g)"/>
+    <rect x="550" y="278" width="186" height="125" rx="12" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+    <text x="643" y="311" font-size="20" font-weight="700" text-anchor="middle">Permissions</text>
+    <text x="643" y="337" font-size="18" text-anchor="middle">정책 확인</text>
+    <text x="643" y="362" font-size="17" text-anchor="middle">허용 · 거절</text>
+    <text x="643" y="384" font-size="16" text-anchor="middle">승인 대기</text>
+    <path d="M506 341 H546" stroke="#475569" stroke-width="2.5" marker-end="url(#a)"/>
+    <rect x="550" y="431" width="186" height="52" rx="9" fill="#fff" stroke="#b45309"/>
+    <text x="643" y="463" font-size="18" text-anchor="middle">외부 도구 실행</text>
+    <path d="M643 403 V427" stroke="#475569" stroke-width="2.5" marker-end="url(#a)"/>
+    <text x="654" y="421" font-size="13">허용 시</text>
+    <path d="M380 403 V471" stroke="#475569" stroke-width="2.5" marker-end="url(#a)"/>
+    <text x="390" y="448" font-size="16">결과 · 승인 요청</text>
+    <rect x="182" y="473" width="356" height="72" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="360" y="503" font-size="24" text-anchor="middle" font-weight="700">Outbox</text>
+    <text x="360" y="530" font-size="18" text-anchor="middle">전달할 메시지 영속화</text>
+    <path d="M360 545 V570" stroke="#475569" stroke-width="2.5" marker-end="url(#a)"/>
+    <rect x="224" y="572" width="272" height="50" rx="10" fill="#e2e8f0" stroke="#64748b"/>
+    <text x="360" y="603" font-size="19" text-anchor="middle" font-weight="600">전송기 → 사용자</text>
+    <path d="M224 597 H12 V94 H30" stroke="#475569" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#a)"/>
+    <text x="32" y="657" font-size="17" fill="#465568">승인 답장은 사용자 이벤트로 다시 Inbox에 들어온다.</text>
+    <text x="32" y="678" font-size="15" fill="#465568">알릴 일이 없으면 Outbox에 메시지를 넣지 않고 종료할 수 있다.</text>
+  </g>
+</svg>
