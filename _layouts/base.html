@@ -9,8 +9,16 @@
 <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
 </head>
 <body>
-<header><div class="shell head"><a class="brand" href="{{ '/' | relative_url }}">Engineering Notes</a><a href="https://github.com/HaJunYoo/engineering-notes">GitHub ↗</a></div></header>
-<main class="shell" id="main">{{ content }}</main>
+<a class="skip-link" href="#main">본문으로 건너뛰기</a>
+<header class="site-header"><div class="shell head">
+  <a class="brand" href="{{ '/' | relative_url }}">Engineering Notes</a>
+  <nav class="site-nav" aria-label="주 메뉴">
+    <a href="{{ '/' | relative_url }}#learning-paths">학습 경로</a>
+    <a href="{{ '/' | relative_url }}#posts">전체 글</a>
+    <a href="https://github.com/HaJunYoo/engineering-notes">GitHub ↗</a>
+  </nav>
+</div></header>
+<main class="shell" id="main" tabindex="-1">{{ content }}</main>
 <footer class="shell">Engineering Notes · 데이터 엔지니어링 학습 노트</footer>
 </body>
 </html>

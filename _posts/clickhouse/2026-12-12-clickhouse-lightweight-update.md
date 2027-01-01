@@ -2,6 +2,24 @@
 title: "ClickHouse Lightweight UPDATE: 한 행을 바꾸면 디스크에는 무엇이 쓰일까?"
 description: "Patch part가 원본을 다시 쓰지 않고 변경값을 보여주는 원리와, 그 비용이 읽기와 병합으로 어떻게 옮겨가는지 정리합니다."
 tags: [ClickHouse, MergeTree, 데이터 엔지니어링]
+track: clickhouse
+study_order: 20
+level: "중급"
+study_minutes: 12
+short_title: "Lightweight UPDATE와 Patch Part"
+quick_example: "id=2의 나이가 25에서 26으로 바뀌었다. 원본 파일을 즉시 고치는 대신 변경값을 별도 기록하고, SELECT에서는 원본과 변경값을 합쳐 26을 보여준다."
+takeaways:
+  - "변경값과 행 위치를 Patch Part에 기록하므로 원본을 즉시 다시 쓰지 않는다."
+  - "일반 SELECT는 패치를 반영한다. 이후 병합이 변경을 데이터 Part에 기록한다."
+  - "작은 정정은 유리할 수 있지만 패치가 누적된 동안의 읽기 비용과 집계 정합성도 검증해야 한다."
+reading_route: "3행 예제 → 쓰기·읽기·병합 그림 → 변경이 겹칠 때의 구현 → 적용 판단"
+glossary:
+  - term: "Part"
+    definition: "MergeTree가 저장하는 불변 데이터 묶음. 병합을 통해 새 묶음으로 대체된다."
+  - term: "Patch Part"
+    definition: "수정된 값과 적용할 행의 위치·버전 정보를 담는 별도 데이터 묶음."
+  - term: "Merge / Mutation"
+    definition: "데이터 묶음의 백그라운드 병합 / 기존 데이터 변경을 반영하는 처리."
 ---
 
 ClickHouse에서 한 행의 상태를 바꾸면 원본 데이터 파일도 바로 바뀔까? **Lightweight `UPDATE`는 원본 part를 즉시 다시 쓰는 대신, 바뀐 값과 행의 위치를 작은 patch part에 기록한다.** 이후 조회는 patch를 적용해 새 값을 보여주고, 백그라운드 병합 등이 변경을 데이터 part에 반영한다. 쓰기가 가벼워진 대신, 그 사이에 읽기가 할 일이 늘어난다.
@@ -10,7 +28,19 @@ ClickHouse에서 한 행의 상태를 바꾸면 원본 데이터 파일도 바�
 
 ## 상태 하나를 바꾸는 예
 
-20장 학습 문서에 기록된 **ClickHouse 25.8.33.6 격리 실습**을 재현하는 예다. 예제는 식별자와 나이만 남겼다. 병합을 멈춘 동안 일반 `SELECT`는 ID 2의 새 값인 **26**을 반환했고, `system.parts`에는 **3행짜리 원본 part와 1행짜리 patch part**가 함께 있었다. 이 실습에서 확인한 건 **병합 전에 새 값이 보인다**는 점이다. Hash Join 경로의 재현이나 성능 측정은 아니다.
+기존 학습 기록의 **ClickHouse 25.8.33.6 격리 실습**을 재현하는 예다. 예제는 식별자와 나이만 남겼다. 병합을 멈춘 동안 일반 `SELECT`는 ID 2의 새 값인 **26**을 반환했고, `system.parts`에는 **3행짜리 원본 part와 1행짜리 patch part**가 함께 있었다.
+
+이 실습에서 확인한 건 **병합 전에 새 값이 보인다**는 점이다. Hash Join 경로의 재현이나 성능 측정은 아니다.
+
+**입력과 기대 결과를 먼저 확인한다.**
+
+| ID | UPDATE 전 age | UPDATE 후 SELECT의 age |
+|---:|---:|---:|
+| 1 | 30 | 30 |
+| 2 | 25 | **26** |
+| 3 | 28 | 28 |
+
+원본의 age=25가 물리적으로 바뀌는 시점과 SELECT에서 26을 보는 시점은 다르다. 아래 SQL은 이 차이를 확인하는 실습이다.
 
 ```sql
 -- 운영 테이블이 아닌 격리된 테스트 DB에서만 실행한다.
@@ -62,7 +92,9 @@ SYSTEM START MERGES update_demo;
 | 원본 part가 그대로 있다 | `_part`와 `_part_offset`으로 정렬된 위치를 맞춘다. |
 | 원본 part가 병합되어 다른 part로 바뀌었다 | 원래 INSERT 블록과 그 안의 행을 가리키는 `_block_number`, `_block_offset`으로 조인한다. 이 경로는 더 많은 메모리를 쓸 수 있다. |
 
-같은 원본 파티션이라도 수정 컬럼의 조합이 다르면 patch 파티션이 달라진다. 예를 들어 `SET status = …`와 `SET status = …, retry_count = …`는 서로 다른 patch 파티션을 만든다. 같은 patch 파티션 안에서 변경이 겹치면 patch 병합이 `_data_version`을 기준으로 최신 변경을 남긴다. [ClickHouse 구현 설명](https://clickhouse.com/blog/updates-in-clickhouse-2-sql-style-updates)
+같은 원본 파티션이라도 수정 컬럼의 조합이 다르면 patch 파티션이 달라진다. 예를 들어 `SET status = …`와 `SET status = …, retry_count = …`는 서로 다른 patch 파티션을 만든다.
+
+같은 patch 파티션 안에서 변경이 겹치면 patch 병합이 `_data_version`을 기준으로 최신 변경을 남긴다. [ClickHouse 구현 설명](https://clickhouse.com/blog/updates-in-clickhouse-2-sql-style-updates)
 
 ## 어떤 UPDATE를 선택할까?
 
@@ -72,13 +104,17 @@ SYSTEM START MERGES update_demo;
 | `ALTER TABLE … UPDATE` | 영향 범위가 넓은 일괄 변경 | 대상 part의 영향받는 컬럼 재작성, mutation 완료 시간 |
 | `ReplacingMergeTree`에 새 버전 INSERT | CDC처럼 새 행 버전을 계속 받는 경우 | 병합 전 중복을 조회에서 어떻게 처리할지; 필요에 따라 `FINAL` 등 |
 
-공식 문서의 **약 10%**는 선택을 돕는 경험적 기준이지, 기능 한도나 성능 보장이 아니다. 바꾸는 행이 적더라도 자주 쪼개서 수정하면 patch가 쌓인다. 공식 문서 기준으로 patch가 적용될 컬럼의 skip index는 해당 part에서 사용하지 않고, 테이블에 patch가 남아 있으면 projection도 사용하지 않는다. 핵심 쿼리가 이 최적화에 기대고 있다면 **UPDATE 응답 시간뿐 아니라 patch가 쌓인 동안의 SELECT p95**도 비교해야 한다. [공식 성능 유의사항](https://clickhouse.com/docs/reference/statements/update#performance-considerations)
+공식 문서의 **약 10%**는 선택을 돕는 경험적 기준이지, 기능 한도나 성능 보장이 아니다. 바꾸는 행이 적더라도 자주 쪼개서 수정하면 patch가 쌓인다. 공식 문서 기준으로 patch가 적용될 컬럼의 skip index는 해당 part에서 사용하지 않고, 테이블에 patch가 남아 있으면 projection도 사용하지 않는다.
+
+핵심 쿼리가 이 최적화에 기대고 있다면 **UPDATE 응답 시간뿐 아니라 patch가 쌓인 동안의 SELECT p95**도 비교해야 한다. [공식 성능 유의사항](https://clickhouse.com/docs/reference/statements/update#performance-considerations)
 
 ## 운영에서는 어디에 쓸까?
 
 **ClickHouse가 관리하는 컬럼의 소량 보정부터** 시작한다. 예를 들어 대시보드 집계에 쓰이지 않는 분석용 분류 라벨은 첫 적용 대상으로 적합하다. 반면 주문 금액이나 상태처럼 원장에 있는 값은 원장에서 고친 뒤 CDC로 전달한다. ClickHouse 복제본만 따로 고치면 이후 원장과 값이 달라지거나 새 CDC 버전에 보정값이 덮일 수 있다.
 
-**이미 만들어진 집계는 별개다.** 증분 Materialized View는 새로 INSERT된 블록을 처리한다. 과거 주문 금액을 Lightweight UPDATE로 고쳐도, 대상 집계 테이블에서 기존 금액이 자동으로 빠지고 새 금액이 더해지지는 않는다. 정정이 집계에도 필요하다면 영향을 받은 날짜나 파티션을 확정하고, 그 구간을 재집계해 교체한 뒤 원장 합계와 대조한다. 기존 집계에 새 합계를 그대로 더해 이중 집계하지 않도록 주의한다. [ClickHouse 증분 MV 문서](https://clickhouse.com/docs/materialized-view/incremental-materialized-view)
+**이미 만들어진 집계는 별개다.** 증분 Materialized View는 새로 INSERT된 블록을 처리한다. 과거 주문 금액을 Lightweight UPDATE로 고쳐도, 대상 집계 테이블에서 기존 금액이 자동으로 빠지고 새 금액이 더해지지는 않는다.
+
+정정이 집계에도 필요하다면 영향을 받은 날짜나 파티션을 확정하고, 그 구간을 재집계해 교체한 뒤 원장 합계와 대조한다. 기존 집계에 새 합계를 그대로 더해 이중 집계하지 않도록 주의한다. [ClickHouse 증분 MV 문서](https://clickhouse.com/docs/materialized-view/incremental-materialized-view)
 
 운영에서 첫 배치를 검증할 때는 세 가지를 본다.
 
@@ -88,7 +124,9 @@ SYSTEM START MERGES update_demo;
 
 ### 수정한 행이 적어도 느릴 수 있는 두 구간
 
-**업데이트 대상 탐색**과 **패치가 남은 테이블 조회**를 따로 본다. 전자가 느리면 `WHERE`가 실제로 읽은 행·바이트와 대상이 여러 part로 흩어졌는지부터 확인한다. UPDATE가 빠른데 후자가 느리면 같은 조회를 패치가 없을 때, 패치가 쌓였을 때, 변경이 병합에 반영된 뒤에 나눠 측정한다. 캐시나 부하가 크게 다른 시간대의 p95를 그대로 비교하면 패치의 영향을 분리하기 어렵다. [공식 성능 유의사항](https://clickhouse.com/docs/reference/statements/update#performance-considerations)
+**업데이트 대상 탐색**과 **패치가 남은 테이블 조회**를 따로 본다. 전자가 느리면 `WHERE`가 실제로 읽은 행·바이트와 대상이 여러 part로 흩어졌는지부터 확인한다. UPDATE가 빠른데 후자가 느리면 같은 조회를 패치가 없을 때, 패치가 쌓였을 때, 변경이 병합에 반영된 뒤에 나눠 측정한다.
+
+캐시나 부하가 크게 다른 시간대의 p95를 그대로 비교하면 패치의 영향을 분리하기 어렵다. [공식 성능 유의사항](https://clickhouse.com/docs/reference/statements/update#performance-considerations)
 
 ## 복습과 다음 실험
 

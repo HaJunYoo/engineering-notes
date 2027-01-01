@@ -2,13 +2,35 @@
 title: "Airbnb Chronon: 배치 추천 임베딩을 실시간 피처로 전환한 방법"
 description: "Push Mode와 NRT Model Transform으로 추천 임베딩을 갱신하는 구조, 지연시간 분해, 정합성·재처리·운영 설계의 함의를 살펴본다."
 tags: [Feature Store, Chronon, 추천 시스템, 스트리밍, 데이터 엔지니어링]
+track: feature-store
+study_order: 30
+level: "중급"
+study_minutes: 14
+short_title: "Airbnb: 추천 임베딩의 실시간 갱신"
+quick_example: "추천 응답은 5ms 만에 돌아오지만 임베딩은 전날에 계산됐다. 빠른 조회가 곧 최신 피처를 뜻하는 것은 아니다. 이벤트가 들어왔을 때 갱신하는 경로를 따로 설계한다."
+takeaways:
+  - "조회 지연과 이벤트 반영 지연은 별도 지표다."
+  - "Push Mode로 갱신 필요성을 전달하고 NRT Model Transform으로 인코더 계산 결과를 저장한다."
+  - "순서 역전·재처리·버전을 고려해 오래된 결과가 최신 결과를 덮지 않게 한다."
+reading_route: "1–2절(문제) → 3–5절(갱신 구조) → 6–8절(정합성과 적용)"
+glossary:
+  - term: "Embedding"
+    definition: "모델이 사용자나 아이템 등의 특성을 수치 벡터로 표현한 값."
+  - term: "Freshness"
+    definition: "원천 이벤트 발생부터 갱신된 피처를 조회할 수 있기까지의 지연."
+  - term: "Push Mode"
+    definition: "변경을 갱신 처리 경로에 전달하는 방식."
+  - term: "NRT"
+    definition: "Near-real-time. 절대 지연이 0이라는 뜻은 아니며 목표를 정의해야 한다."
 ---
 
 ## 1. 실시간 조회와 실시간 갱신은 같은 말이 아니다
 
 사용자에게 즉시 응답하는 추천 시스템이라도, 사용자의 행동을 요약한 임베딩이 전날 밤에 생성되었다면 실제로는 오래된 피처를 사용한다. 온라인 조회 속도와 피처가 최신 상태로 계산되는 속도는 서로 다른 문제다.
 
-Airbnb의 [2026년 9월 23일 기술 블로그](https://airbnb.tech/ai-ml/the-guest-journey-updated-in-real-time-extending-airbnbs-sequence-recommender-with-chronon/)는 Transformer 기반 사용자 행동 시퀀스 인코더를 하루 단위 배치에서 이벤트에 반응하는 갱신 구조로 바꾼 사례를 소개한다. 주요 변경점은 오픈소스 피처 플랫폼 Chronon에 추가된 Push Mode와 Near-real-time(NRT) Model Transform이다.
+Airbnb의 [2026년 9월 23일 기술 블로그](https://airbnb.tech/ai-ml/the-guest-journey-updated-in-real-time-extending-airbnbs-sequence-recommender-with-chronon/)는 Transformer 기반 사용자 행동 시퀀스 인코더를 하루 단위 배치에서 이벤트에 반응하는 갱신 구조로 바꾼 사례를 소개한다.
+
+주요 변경점은 오픈소스 피처 플랫폼 Chronon에 추가된 Push Mode와 Near-real-time(NRT) Model Transform이다.
 
 <figure class="note-figure">
   <img src="{{ '/assets/diagrams/chronon-nrt-embedding-flow.svg' | relative_url }}" alt="배치 장기 이력과 신규 이벤트가 사용자 시퀀스로 합쳐지고, 갱신 알림을 받아 인코더가 임베딩을 생성하며 온라인 스토어에 저장한 뒤 랭킹 요청이 읽는다." width="480" height="491" loading="eager" decoding="async">

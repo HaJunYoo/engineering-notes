@@ -2,6 +2,26 @@
 title: "DoorDash 추천 Transformer: 행동 시퀀스를 피처로 서빙하려면 무엇이 달라질까?"
 description: "공개 추천 랭킹 사례와 Pinterest TransAct, Flink의 구현을 바탕으로 순서형 피처의 계약, 가용 시각, 길이 제한, 상태 관리, 재현성 및 서빙 비용을 설계한다."
 tags: [Feature Store, 추천 시스템, Transformer, Flink, FDS, 데이터 엔지니어링]
+track: feature-store
+study_order: 50
+level: "심화"
+study_minutes: 22
+short_title: "DoorDash: 행동 시퀀스 피처 서빙"
+quick_example: "조회 2회와 저장 2회가 같은 두 사용자라도 행동 순서가 다르면 의도가 달라질 수 있다. 개수뿐 아니라 이벤트의 순서와 시각을 보존한 배열을 모델에 제공한다."
+takeaways:
+  - "행동 시퀀스는 길이·순서·중복·가용 시각까지 계약으로 관리한다."
+  - "늦게 도착한 이벤트는 이후 피처에 반영하되 과거 요청 시점의 입력을 바꾸지 않는다."
+  - "이력은 엔티티 단위로 읽고 길이·응답 바이트·모델 패딩 비용을 함께 측정한다."
+reading_route: "1–4절(왜 필요한가·계약·가용 시각) → 5–7절(상태·저장·모델 경계) → 8–10절(운영·실험)"
+glossary:
+  - term: "Sequence feature"
+    definition: "시간 순서가 보존된 복수 이벤트의 배열."
+  - term: "Visible time"
+    definition: "해당 이벤트를 반영한 피처 리비전이 조회 가능해진 시각."
+  - term: "Padding / Mask"
+    definition: "짧은 입력을 채우는 값 / 유효한 입력과 채운 값을 구분하는 표시."
+  - term: "Ranking"
+    definition: "후보 아이템에 점수를 매겨 순서를 결정하는 단계."
 ---
 
 ## 1. 집계 피처만으로는 무엇을 놓칠까?
@@ -38,7 +58,7 @@ tags: [Feature Store, 추천 시스템, Transformer, Flink, FDS, 데이터 엔�
 
 데이터 플랫폼이 해결해야 할 범위와 모델의 역할을 분리해 보면 다음과 같다.
 
-<figure>
+<figure class="note-figure">
   <img src="{{ '/assets/diagrams/sequence-feature-serving.svg' | relative_url }}" width="480" height="630" style="max-width:100%;height:auto;" loading="eager" decoding="async" alt="이벤트 로그에서 스트림 처리로 유입된 데이터가 오프라인 이력과 온라인 스냅샷으로 분기된다. 같은 버전의 정의를 학습 생성기와 서빙 게이트웨이에서 사용하고 사용자 이력을 요청마다 한 번 조회해 후보 및 컨텍스트와 결합한다.">
   <figcaption>그림 1. 설명용으로 설계한 시퀀스 피처 데이터 경로. 피처 스토어는 검증된 이력 및 그 시간 계약을 제공하고 모델은 후보·컨텍스트와 조합한다. DoorDash 원문 도판이 아니다.</figcaption>
 </figure>
@@ -114,7 +134,7 @@ PIT(Point-in-Time) 조인은 미래 데이터가 학습 예시에 들어가지 �
 
 요청 시각 t=5에서 K=3인 시퀀스를 생성할 때 먼저 event_time < t, visible_time ≤ t를 적용하고, 정렬 후 최신 K개를 선택한다. 결과는 U1=[a,c,d], U2=[f,g,h]다. t=7에서 K=4라면 U1=[a,b,c,d], U2=[e,f,g,h]가 된다.
 
-<figure>
+<figure class="note-figure">
   <img src="{{ '/assets/diagrams/sequence-feature-visibility.svg' | relative_url }}" width="480" height="350" style="max-width:100%;height:auto;" loading="eager" decoding="async" alt="b 이벤트 발생 시각은 2지만 조회 가능 시각은 6이다. 5 시점 요청에는 a c d만 포함되며 7 시점에는 b가 발생 순서에 맞게 포함된다.">
   <figcaption>그림 2. U1의 합성 예시. 늦은 b는 다음 요청의 순서를 바꿀 수 있지만 이전 요청의 피처에 소급해 들어가면 안 된다. c와 d는 같은 발생 시각에서 event ID로 정렬한다.</figcaption>
 </figure>
@@ -153,11 +173,17 @@ assert as_of(u2, 7, 4) == ["e", "f", "g", "h"]
 
 합성 fixture의 기대 결과는 동일 로직의 JS 실행으로 확인했다(모델 성능·실제 인프라 측정은 아니다).
 
-주의할 점은 visible_at의 정의다. Kafka 도착 시각과 온라인 KV에 리비전이 읽힐 수 있게 된 시각은 다를 수 있다. 온라인 저장소가 snapshot 전체를 원자적으로 교체한다면 개별 이벤트의 visible_at을 추정하기보다 snapshot commit 이력을 별도로 보존하는 편이 정확하다. CDN/캐시, 지역별 복제, 실패 시 fallback이 있다면 그 가용 시간만으로도 '실제로 반환된 값'을 완전히 증명할 수 없다. 실제 요청의 feature version, snapshot revision 및 fallback 상태를 함께 기록한다.
+주의할 점은 visible_at의 정의다. Kafka 도착 시각과 온라인 KV에 리비전이 읽힐 수 있게 된 시각은 다를 수 있다. 온라인 저장소가 snapshot 전체를 원자적으로 교체한다면 개별 이벤트의 visible_at을 추정하기보다 snapshot commit 이력을 별도로 보존하는 편이 정확하다.
+
+CDN/캐시, 지역별 복제, 실패 시 fallback이 있다면 그 가용 시간만으로도 '실제로 반환된 값'을 완전히 증명할 수 없다. 실제 요청의 feature version, snapshot revision 및 fallback 상태를 함께 기록한다.
 
 ## 5. Flink 기반 최신 K개 유지 설계
 
-[Apache Flink 2.1 문서](https://nightlies.apache.org/flink/flink-docs-release-2.1/docs/dev/datastream/fault-tolerance/state/)의 keyed state와 [Process Function](https://nightlies.apache.org/flink/flink-docs-release-2.1/docs/dev/datastream/operators/process_function/)은 엔티티별 상태와 타이머를 구성할 수 있는 수단이다. 실제 [KeyedProcessOperator 구현](https://github.com/apache/flink/blob/release-2.1/flink-runtime/src/main/java/org/apache/flink/streaming/api/operators/KeyedProcessOperator.java)의 processElement, onEventTime, onProcessingTime 경로는 사용자 함수 호출과 타이머의 time domain을 구분한다. 다만 이 연산자는 시퀀스 정렬이나 이벤트 ID 중복 제거를 자동으로 구현하지 않는다.
+[Apache Flink 2.1 문서](https://nightlies.apache.org/flink/flink-docs-release-2.1/docs/dev/datastream/fault-tolerance/state/)의 keyed state와 [Process Function](https://nightlies.apache.org/flink/flink-docs-release-2.1/docs/dev/datastream/operators/process_function/)은 엔티티별 상태와 타이머를 구성할 수 있는 수단이다.
+
+실제 [KeyedProcessOperator 구현](https://github.com/apache/flink/blob/release-2.1/flink-runtime/src/main/java/org/apache/flink/streaming/api/operators/KeyedProcessOperator.java)의 processElement, onEventTime, onProcessingTime 경로는 사용자 함수 호출과 타이머의 time domain을 구분한다.
+
+다만 이 연산자는 시퀀스 정렬이나 이벤트 ID 중복 제거를 자동으로 구현하지 않는다.
 
 한 가지 가능한 처리 순서는 다음과 같다.
 
@@ -185,7 +211,9 @@ Watermark는 event-time 진행과 타이머의 기준이지, 모든 늦은 이�
 
 어떤 저장소가 최선인지는 Access Pattern으로 결정한다. 예를 들어 사용자가 A, B, C 후보를 동시에 평가한다면 같은 사용자 이력을 각 후보마다 세 번 읽는 것은 피할 수 있다. 게이트웨이가 엔티티 단위로 중복 조회를 제거하고 후보의 속성만 별도로 multi-get하여 전달한다. 모델 내부에서 후보별 attention을 계산하더라도 이력의 네트워크 조회까지 후보마다 반복할 필요는 없다.
 
-100개 이벤트가 각각 32바이트로 직렬화된다는 가정에서 raw history는 3.2KB, 500개는 16KB다. 인코딩과 응답 메타데이터, 압축, 복제 비용은 제외한 값이다. 5천 요청/s에 캐시를 전혀 쓰지 않고 매번 읽으면 각각 약 16MB/s, 80MB/s다(십진 단위). 후보 100개마다 이력을 중복 조회하면 이 값은 다시 100배가 될 수 있다. 따라서 K뿐 아니라 요청당 unique entity count와 응답 바이트를 관리해야 한다.
+100개 이벤트가 각각 32바이트로 직렬화된다는 가정에서 raw history는 3.2KB, 500개는 16KB다. 인코딩과 응답 메타데이터, 압축, 복제 비용은 제외한 값이다. 5천 요청/s에 캐시를 전혀 쓰지 않고 매번 읽으면 각각 약 16MB/s, 80MB/s다(십진 단위). 후보 100개마다 이력을 중복 조회하면 이 값은 다시 100배가 될 수 있다.
+
+따라서 K뿐 아니라 요청당 unique entity count와 응답 바이트를 관리해야 한다.
 
 모델 측 표준 full self-attention의 pair 수는 한 head당 K²이다. 길이 100에서 500으로 늘면 10,000에서 250,000으로 25배다. 이는 pair 수의 비교이며 실제 inference latency 25배라는 뜻은 아니다. 차원·구현·padding·마스킹·batching·하드웨어에 따라 실측이 달라진다.
 
@@ -195,7 +223,9 @@ Watermark는 event-time 진행과 타이머의 기준이지, 모든 늦은 이�
 
 다만 내보내는 순서, mask polarity, left/right padding, padding token과 정상값 구분, vocabulary/embedding version, 시간 차이의 단위 및 clipping을 학습과 추론에서 동일하게 적용해야 한다. 단순히 0을 채우면 실제 값 0과 누락값을 구분하지 못할 수 있다.
 
-참고로 [Pinterest TransAct 논문, KDD 2023 / arXiv:2306.00248v1](https://arxiv.org/html/2306.00248)은 §3.2에서 최신 100건, 시간 내림차순, 짧은 이력의 0 padding을 제시한다. §3.4.3에서는 Kafka의 행동 스트림을 Flink로 처리해 중복과 시간 차이를 정리하고 Rockstore에 materialize하는 경로를 설명한다. §3.3에서는 후보와 이력을 초기에 결합한다. 장기 관심을 나타내는 배치 임베딩과 실시간 이력의 결합도 활용한다. 이 사례의 100과 DoorDash의 500은 서로 다른 데이터·모델·인프라에서 정한 수치다.
+참고로 [Pinterest TransAct 논문, KDD 2023 / arXiv:2306.00248v1](https://arxiv.org/html/2306.00248)은 §3.2에서 최신 100건, 시간 내림차순, 짧은 이력의 0 padding을 제시한다. §3.4.3에서는 Kafka의 행동 스트림을 Flink로 처리해 중복과 시간 차이를 정리하고 Rockstore에 materialize하는 경로를 설명한다. §3.3에서는 후보와 이력을 초기에 결합한다.
+
+장기 관심을 나타내는 배치 임베딩과 실시간 이력의 결합도 활용한다. 이 사례의 100과 DoorDash의 500은 서로 다른 데이터·모델·인프라에서 정한 수치다.
 
 ## 8. 운영 지표를 잘게 나누기
 
@@ -224,7 +254,9 @@ p95와 p99를 계산할 때는 같은 트래픽 조건, 기간과 모집단을 �
 
 재현성은 피처 정의 버전, 데이터 snapshot, materialization cutoff 및 실제 반환 revision을 요청과 연결하는 것으로 시작한다. 특히 민감한 이력 전체를 무기한 로그로 복제하는 대신 권한과 보존 기간을 정의하고 필요한 감사 포인터만 보호된 곳에 보존한다.
 
-기존 글 [Airbnb Chronon의 실시간 임베딩]({{ '/notes/airbnb-chronon-realtime-recommender/' | relative_url }})은 임베딩 결과의 freshness가 핵심이었다. 이번 글은 모델에 입력되는 행동 배열의 의미와 비용을 다뤘다. [Chronon Deep Dive]({{ '/notes/chronon-deep-dive/' | relative_url }})에서 논의한 과거 시각 기준 조인 및 배치/스트리밍 경계와 연결되지만, 여기서는 순서가 보존되는 입력 계약이 추가된다.
+기존 글 [Airbnb Chronon의 실시간 임베딩]({{ '/notes/airbnb-chronon-realtime-recommender/' | relative_url }})은 임베딩 결과의 freshness가 핵심이었다.
+
+이번 글은 모델에 입력되는 행동 배열의 의미와 비용을 다뤘다. [Chronon Deep Dive]({{ '/notes/chronon-deep-dive/' | relative_url }})에서 논의한 과거 시각 기준 조인 및 배치/스트리밍 경계와 연결되지만, 여기서는 순서가 보존되는 입력 계약이 추가된다.
 
 ## 10. 실험과 복습
 

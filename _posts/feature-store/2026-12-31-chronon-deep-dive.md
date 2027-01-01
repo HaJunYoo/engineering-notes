@@ -2,6 +2,26 @@
 title: "Chronon Deep Dive: 선언적 피처 정의부터 Point-in-Time 학습과 실시간 서빙까지"
 description: "Chronon 0.0.117 공개 소스로 Source, GroupBy, Join, 컴파일러, Spark backfill, 온라인 Fetcher, IR과 Sawtooth Window, CDC, 정합성과 도입 기준을 분석한다."
 tags: [Feature Store, Chronon, Spark, Flink, 데이터 엔지니어링, 추천 시스템, FDS]
+track: feature-store
+study_order: 20
+level: "심화"
+study_minutes: 35
+short_title: "Chronon: 하나의 정의로 학습과 서빙"
+quick_example: "최근 7일 클릭 수를 학습용 Spark 작업과 실시간 스트림에서 각각 구현하면 시간 경계나 중복 제거 정책이 달라질 수 있다. 하나의 피처 정의를 공유하고 경로별 결과를 검증하는 문제다."
+takeaways:
+  - "GroupBy와 Join으로 계산 정의와 피처 사용 계약을 분리한다."
+  - "오프라인 학습 경로는 과거의 예측 시점을 재현하고 온라인 경로는 배치와 스트림 상태를 결합한다."
+  - "Sawtooth Window와 Fetcher의 내부 동작, 실제 조회 가용성은 심화에서 검증한다."
+reading_route: "첫 학습: 1–2절(정의), 4–5절(학습·서빙), 7절(조회). 다음 학습: 3·6·8–12절(컴파일러·윈도우·정합성·설계). 마지막 13절 복습. 전체를 한 번에 읽을 필요는 없다."
+glossary:
+  - term: "GroupBy"
+    definition: "원천 데이터에서 엔티티별로 집계할 피처를 정의하는 단위."
+  - term: "Join"
+    definition: "학습 행 또는 온라인 요청과 여러 피처를 연결하는 정의."
+  - term: "Point-in-Time(PIT)"
+    definition: "예측 기준 시각에 사용할 수 있는 정보만 사용하는 시간 조건."
+  - term: "Control Plane / Data Plane"
+    definition: "정의·배포·스케줄을 관리하는 경로 / 실제 계산·저장·조회를 수행하는 경로."
 ---
 
 ## 1. Chronon은 Feature Store인가, Feature Computation Framework인가?
@@ -15,12 +35,23 @@ tags: [Feature Store, Chronon, Spark, Flink, 데이터 엔지니어링, 추천 �
 - 배치로 계산한 30일 집계와 오늘의 이벤트를 결합할 때 경계에서 중복 없이 처리할 수 있는가?
 - 학습 당시 만들어진 피처와 운영에서 실제 사용된 값의 차이를 어떻게 발견할까?
 
-이 글은 [Airbnb의 초기 설계 글](https://airbnb.tech/data/chronon-a-declarative-feature-engineering-framework/)과 [오픈소스 공개 글](https://airbnb.tech/data/chronon-airbnbs-ml-feature-platform-is-now-open-source/), 공식 문서 및 **0.0.117 릴리스 커밋 [63cfdf2](https://github.com/airbnb/chronon/commit/63cfdf26c91022763504805eacf8dee910a25d61)**의 코드를 기준으로 분석한다. 릴리스 날짜는 2026-12-12, 조사일은 2026-12-31이다. 공개 구현과 운영 기업의 자체 통합은 구분한다. 전체 클러스터 성능을 독립적으로 벤치마크한 글은 아니다.
+이 글은 [Airbnb의 초기 설계 글](https://airbnb.tech/data/chronon-a-declarative-feature-engineering-framework/)과 [오픈소스 공개 글](https://airbnb.tech/data/chronon-airbnbs-ml-feature-platform-is-now-open-source/), 공식 문서 및 **0.0.117 릴리스 커밋 [63cfdf2](https://github.com/airbnb/chronon/commit/63cfdf26c91022763504805eacf8dee910a25d61)**의 코드를 기준으로 분석한다.
+
+릴리스 날짜는 2026-12-12, 조사일은 2026-12-31이다. 공개 구현과 운영 기업의 자체 통합은 구분한다. 전체 클러스터 성능을 독립적으로 벤치마크한 글은 아니다.
 
 <figure class="note-figure">
   <img src="{{ '/assets/diagrams/chronon-control-data-plane.svg' | relative_url }}" alt="Git 피처 정의와 컴파일러, Airflow control plane, Spark와 스트리밍 계산, 오프라인 학습 테이블, 온라인 KV, Fetcher 및 응답 로그 비교를 연결한 아키텍처." width="480" height="620" loading="eager" decoding="async">
   <figcaption>그림 1. Chronon의 공개 구조를 바탕으로 재구성한 개념도. 배치 엔진은 학습 테이블 생성뿐 아니라 온라인 KV를 초기화하는 역할도 수행한다. 정의·메타데이터의 제어 흐름과 데이터 계산 흐름을 단순화했다.</figcaption>
 </figure>
+
+**한 번에 읽어야 할 내용은 아니다.** 처음에는 아래 네 단계를 하나의 흐름으로 생각하면 된다.
+
+1. 피처 정의: 최근 7일 클릭 수라는 계산 규칙을 작성한다.
+2. 학습: 과거의 예측 시점마다 그 규칙으로 값을 계산한다.
+3. 온라인: 배치 상태와 신규 이벤트를 결합해 조회할 상태를 유지한다.
+4. 요청: Fetcher가 필요한 값을 가져와 모델에 전달한다.
+
+컴파일러, 타일 경계, 저장소 선택 및 정확성 검증은 이 구조를 이해한 뒤 읽어도 된다. 단, 실제 도입 판단에는 각 심화 절의 한계와 운영 조건까지 확인한다.
 
 ## 2. 피처를 표현하는 네 가지 기본 단위
 
@@ -47,7 +78,9 @@ Source는 DB 커넥터만을 의미하지 않는다. GroupBy가 무엇을 어떤
 | Streaming EntitySource | 스냅샷과 변경 이력 테이블 | 변경 topic | 가변 엔터티 정보 |
 | ExternalSource | 별도의 이력 또는 부트스트랩이 필요할 수 있음 | 등록한 handler / 요청 값 | 외부 서비스 응답 |
 
-공식 [Source 문서](https://chronon.ai/authoring_features/Source.html)와 [Online Integration](https://docs.chronon.ai/setup/Online_Integration.html)에 있는 구분이다. 예를 들어 정정이나 삭제가 가능한 원천을 불변 EventSource처럼 취급하면 단순 count나 sum은 계속 증가할 수 있다. 이를 해결하려면 변경 전후 값이 반영되는 CDC 계약이 필요하다. 단순히 Kafka를 연결했다는 사실만으로 정합성이 확보되는 것은 아니다.
+공식 [Source 문서](https://chronon.ai/authoring_features/Source.html)와 [Online Integration](https://docs.chronon.ai/setup/Online_Integration.html)에 있는 구분이다.
+
+예를 들어 정정이나 삭제가 가능한 원천을 불변 EventSource처럼 취급하면 단순 count나 sum은 계속 증가할 수 있다. 이를 해결하려면 변경 전후 값이 반영되는 CDC 계약이 필요하다. 단순히 Kafka를 연결했다는 사실만으로 정합성이 확보되는 것은 아니다.
 
 ### 2.2 GroupBy: 집계 단위를 모델과 분리하기
 
@@ -131,7 +164,9 @@ v1 = Join(
 
 ### 2.4 Python DSL은 임의 Python UDF를 실행한다는 뜻이 아니다
 
-Python으로 명세를 생성하는 것, Python 코드를 Spark/Flink에서 계산하는 것은 다르다. Chronon의 기본 DSL은 선택·필터, 집계·윈도우 같은 실행 엔진이 해석할 수 있는 연산을 표현한다. 복잡한 배치 SQL을 다루는 StagingQuery는 있지만 [공식 문서](https://chronon.ai/authoring_features/StagingQuery.html)에서는 배치 갱신으로 설명한다. 임의의 Python 비즈니스 로직을 자동으로 동일하게 Spark, 스트림, JVM 서빙에서 실행한다고 가정해서는 안 된다.
+Python으로 명세를 생성하는 것, Python 코드를 Spark/Flink에서 계산하는 것은 다르다. Chronon의 기본 DSL은 선택·필터, 집계·윈도우 같은 실행 엔진이 해석할 수 있는 연산을 표현한다. 복잡한 배치 SQL을 다루는 StagingQuery는 있지만 [공식 문서](https://chronon.ai/authoring_features/StagingQuery.html)에서는 배치 갱신으로 설명한다.
+
+임의의 Python 비즈니스 로직을 자동으로 동일하게 Spark, 스트림, JVM 서빙에서 실행한다고 가정해서는 안 된다.
 
 확장 로직이 필요할 때는 다음을 구분한다.
 
@@ -142,7 +177,9 @@ Python으로 명세를 생성하는 것, Python 코드를 Spark/Flink에서 계�
 
 ## 3. Control Plane: Git에 저장한 피처 정의는 어떻게 실행될까?
 
-Chronon의 [compile.py](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/api/py/ai/chronon/repo/compile.py)는 Python 객체를 로드하고 검증하여 Thrift 기반 JSON으로 materialize한다. 여기서 materialize라는 말은 **명세 파일 생성**이다. 일반 Feature Store에서 오프라인 값을 KV로 복사한다는 의미의 materialization과 혼동하면 안 된다.
+Chronon의 [compile.py](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/api/py/ai/chronon/repo/compile.py)는 Python 객체를 로드하고 검증하여 Thrift 기반 JSON으로 materialize한다.
+
+여기서 materialize라는 말은 **명세 파일 생성**이다. 일반 Feature Store에서 오프라인 값을 KV로 복사한다는 의미의 materialization과 혼동하면 안 된다.
 
 실행 흐름을 보면 다음과 같다.
 
@@ -226,7 +263,9 @@ Bloom filter는 실제 join의 정합성을 대체하지 않는다. 가능한 �
 
 ### 5.2 IR(Intermediate Representation)과 공통 집계 엔진
 
-[RowAggregator.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/aggregator/src/main/scala/ai/chronon/aggregator/row/RowAggregator.scala)에는 상태 update, merge, finalize가 있다. 설계의 포인트는 서로 다른 실행 경로에서도 같은 집계 의미를 공유한다는 것이다.
+[RowAggregator.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/aggregator/src/main/scala/ai/chronon/aggregator/row/RowAggregator.scala)에는 상태 update, merge, finalize가 있다.
+
+설계의 포인트는 서로 다른 실행 경로에서도 같은 집계 의미를 공유한다는 것이다.
 
 | 연산 | 의미 | 평균 예 |
 |---|---|---|
@@ -268,7 +307,9 @@ Chronon의 눈여겨볼 차별점은 [공식 Aggregations 문서](https://chrono
 
 ### 6.1 코드로 추적하는 실제 합성 과정
 
-[SawtoothOnlineAggregator.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/aggregator/src/main/scala/ai/chronon/aggregator/windowing/SawtoothOnlineAggregator.scala)에서 배치 데이터는 `collapsed` 상태와 시간별 `tailHops`로 표현된다. `lambdaAggregateIr`는 다음 흐름이다.
+[SawtoothOnlineAggregator.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/aggregator/src/main/scala/ai/chronon/aggregator/windowing/SawtoothOnlineAggregator.scala)에서 배치 데이터는 `collapsed` 상태와 시간별 `tailHops`로 표현된다.
+
+`lambdaAggregateIr`는 다음 흐름이다.
 
 1. 배치 중간 상태를 복제해 결과 집계의 초기값으로 사용.
 2. 조회 시점 이전이면서 배치 경계 이후의 스트림 행을 선택하여 결과 상태에 반영.
@@ -302,7 +343,9 @@ Fetcher는 학습용 Join을 온라인에서 그대로 Spark SQL로 실행하는
 5. 배치 최종값만 필요한지, 배치 IR과 스트림 데이터를 조합할지 분기한다.
 6. GroupBy 결과를 원래 Join 요청에 붙이고 피처 이름을 일관되게 결합한다.
 
-확장된 [Fetcher.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/online/src/main/scala/ai/chronon/online/Fetcher.scala)는 내부 GroupBy와 ExternalPart를 조합하고 파생 연산 및 모델 변환을 지원하며 로깅·통계를 처리한다. 실제 코드에는 `atMillis` 옵션도 있으나 오래된 요청 시각을 무한히 되돌아 읽을 수 있다는 뜻은 아니다. 가령 읽은 배치 상태의 종료 시각보다 이전 시각은 temporal 경로에서 처리할 수 없을 수 있다. 정확한 역사 재생성은 원천 기반 backfill과 응답 기록의 역할이다.
+확장된 [Fetcher.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/online/src/main/scala/ai/chronon/online/Fetcher.scala)는 내부 GroupBy와 ExternalPart를 조합하고 파생 연산 및 모델 변환을 지원하며 로깅·통계를 처리한다.
+
+실제 코드에는 `atMillis` 옵션도 있으나 오래된 요청 시각을 무한히 되돌아 읽을 수 있다는 뜻은 아니다. 가령 읽은 배치 상태의 종료 시각보다 이전 시각은 temporal 경로에서 처리할 수 없을 수 있다. 정확한 역사 재생성은 원천 기반 backfill과 응답 기록의 역할이다.
 
 ### 7.1 배치 기준 시각이 메타데이터와 어긋나면?
 
@@ -320,7 +363,9 @@ Fetcher는 학습용 Join을 온라인에서 그대로 Spark SQL로 실행하는
 
 ## 8. 온라인 저장소를 결정하는 방법
 
-Chronon은 스토리지 엔진 자체를 제공하는 DB가 아니다. [Api.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/online/src/main/scala/ai/chronon/online/Api.scala)의 KVStore 인터페이스에는 데이터셋 생성, multiGet, multiPut, bulkPut 등이 정의되어 있다. [Online Integration](https://docs.chronon.ai/setup/Online_Integration.html)에서 range 조회 및 시간별 값의 의미를 설명한다.
+Chronon은 스토리지 엔진 자체를 제공하는 DB가 아니다. [Api.scala](https://github.com/airbnb/chronon/blob/63cfdf26c91022763504805eacf8dee910a25d61/online/src/main/scala/ai/chronon/online/Api.scala)의 KVStore 인터페이스에는 데이터셋 생성, multiGet, multiPut, bulkPut 등이 정의되어 있다.
+
+[Online Integration](https://docs.chronon.ai/setup/Online_Integration.html)에서 range 조회 및 시간별 값의 의미를 설명한다.
 
 특정 DB를 사용할 수 있다는 사실과 피처 플랫폼의 요구를 만족한다는 사실은 다르다. 어댑터는 단순 key-value lookup뿐 아니라 실제 사용하는 온라인 방식에 맞는 시간 기준 조회, 직렬화, 배치 저장, 동시 갱신을 다뤄야 한다.
 
@@ -337,7 +382,9 @@ README의 MongoDB quickstart는 연결 패턴의 예이다. 운영용 각 DB의 
 
 ## 9. 정합성 검증: 논리적인 PIT와 실제 서비스 응답
 
-Chronon의 [Online Offline Consistency](https://docs.chronon.ai/test_deploy_serve/Online_Offline_Consistency.html) 문서는 실제 서빙 요청의 키·시간·응답을 기록하고 동일한 키와 시간을 left observation으로 사용하는 backfill을 계산한 뒤 비교하는 방법을 설명한다. 스트림 지연과 배치 업로드 지연으로 100% 동일하지 않을 수 있음을 문서 자체가 명시한다.
+Chronon의 [Online Offline Consistency](https://docs.chronon.ai/test_deploy_serve/Online_Offline_Consistency.html) 문서는 실제 서빙 요청의 키·시간·응답을 기록하고 동일한 키와 시간을 left observation으로 사용하는 backfill을 계산한 뒤 비교하는 방법을 설명한다.
+
+스트림 지연과 배치 업로드 지연으로 100% 동일하지 않을 수 있음을 문서 자체가 명시한다.
 
 앞의 t=30 예제를 코드로 확인할 수 있다.
 
@@ -410,7 +457,9 @@ FDS에서는 모델 요청 시각과 거래의 확정·정정 시각을 명확�
 | 인프라 통합 | offline/online store 및 compute adapter | Spark, streaming, orchestration, KV 구현 |
 | 선택 기준 | 이미 잘 만들어진 피처의 표준 접근이 필요한가? | 계산을 통합하고 시간 집계 및 backfill을 재사용할 필요가 큰가? |
 
-공식 [Feast FeatureView](https://docs.feast.dev/getting-started/concepts/feature-view), [Compute Engine](https://docs.feast.dev/master/reference/compute-engine), [PIT joins](https://docs.feast.dev/v0.50-branch/getting-started/concepts/point-in-time-joins)를 참고했다. 프로젝트 능력은 릴리스별로 확인해야 한다.
+공식 [Feast FeatureView](https://docs.feast.dev/getting-started/concepts/feature-view), [Compute Engine](https://docs.feast.dev/master/reference/compute-engine), [PIT joins](https://docs.feast.dev/v0.50-branch/getting-started/concepts/point-in-time-joins)를 참고했다.
+
+프로젝트 능력은 릴리스별로 확인해야 한다.
 
 Chronon의 중요한 장점은 모델 입력의 시간 의미와 계산을 한곳에서 관리한다는 것이다. 반대로 조직의 기존 데이터 플랫폼을 연결해야 하며 집계 표현력과 어댑터 및 streaming 안정성의 검증 비용이 있다. 원시 피처가 다양하고 사용자별 계산이 자유로운 환경에서는 곧바로 모든 계산을 Chronon으로 이전하기보다 신규 피처의 표준 계약을 먼저 실험하는 편이 합리적이다.
 

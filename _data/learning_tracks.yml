@@ -1,0 +1,12 @@
+- id: operations
+  title: 데이터 시스템 운영
+  description: 장애 복구와 운영 목표의 기초
+- id: clickhouse
+  title: ClickHouse
+  description: 쓰기 보장부터 저장 구조와 운영 장애까지
+- id: feature-store
+  title: Feature Store
+  description: 피처 정의, 계산·정합성, 실시간 서빙 사례
+- id: ai-agent
+  title: AI Agent Engineering
+  description: 에이전트에게 일 시키는 방법과 반복 가능한 하네스

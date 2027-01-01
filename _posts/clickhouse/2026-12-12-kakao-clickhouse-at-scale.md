@@ -2,6 +2,24 @@
 title: "카카오의 ClickHouse 운영 사례: 병합 여유가 있는데 왜 part가 쌓였을까?"
 description: "if(kakao)26 발표에서 콜드 스토리지 재시작 장애와 Keeper 병목을 살펴보고, 적재를 최종 샤드와 파티션에서 봐야 하는 이유를 정리합니다."
 tags: [ClickHouse, Observability, 데이터 엔지니어링]
+track: clickhouse
+study_order: 30
+level: "심화"
+study_minutes: 16
+short_title: "카카오 사례: 재시작과 작은 Part"
+quick_example: "병합 워커에 여유가 있는데도 작은 Part가 계속 쌓이는 상황이다. 병합 실행 자원뿐 아니라 병합 작업이 만들어지는 경로와 Keeper 응답을 확인해 보자."
+takeaways:
+  - "기동 지연은 원격 데이터 전체 다운로드가 아닌 메타데이터 로딩 병목일 수 있다."
+  - "Merge Pool에 여유가 있어도 Keeper 지연이나 작은 Part의 과다 생성으로 병합이 밀릴 수 있다."
+  - "수집 배치 크기보다 실제 샤드·파티션에 기록되는 Part 수를 관찰한다."
+reading_route: "수집·저장 구조 → 사례 1 기동 장애 → 사례 2 Part 병목 → 운영 점검"
+glossary:
+  - term: "Merge Pool"
+    definition: "백그라운드 병합 작업이 사용할 수 있는 실행 자원."
+  - term: "Keeper"
+    definition: "ClickHouse 복제 등에서 메타데이터와 조정에 사용하는 서비스."
+  - term: "콜드 스토리지"
+    definition: "오래된 데이터를 보관하는 상대적으로 저비용의 저장 계층."
 ---
 
 **Merge Pool에 자리가 남아 있다고 해서 병합이 잘 돌아간다는 뜻은 아니다.** 카카오의 관측 플랫폼에서는 Keeper 응답이 느리고, 적재 배치가 여러 샤드와 파티션으로 쪼개지면서 작은 part가 쌓였다. 또 다른 장애에서는 콜드 스토리지의 메타데이터 로딩이 늦어져 서버가 기동을 끝내기 전에 헬스체크에 실패했다.
@@ -10,15 +28,23 @@ tags: [ClickHouse, Observability, 데이터 엔지니어링]
 
 ## 적재와 조회 경로를 먼저 그려보기
 
-카카오는 전사 서비스의 메트릭·로그·트레이스를 OpenTelemetry로 수집하고, Grafana와 AI 에이전트로 조회·분석할 수 있게 했다. 수집기는 OpenTelemetry 입력 스키마에 맞춰 보내고, ClickHouse는 `Null` 엔진으로 받은 블록을 증분 Materialized View로 변환해 MergeTree 계열 테이블에 저장했다. **입력 형식과 저장 모델을 분리**한 덕분에 수집기 배포 없이 저장 구조를 바꿀 수 있었다. `Null` 테이블 자체에는 원본이 남지 않으므로, 재처리가 필요하면 수집 경로에서 원본을 다시 공급할 수 있어야 한다. [영상 0:39–2:49](https://www.youtube.com/watch?v=SL06w0M2fbM&t=39s) · [ClickHouse의 Null과 MV 예시](https://clickhouse.com/blog/using-materialized-views-in-clickhouse)
+카카오는 전사 서비스의 메트릭·로그·트레이스를 OpenTelemetry로 수집하고, Grafana와 AI 에이전트로 조회·분석할 수 있게 했다. 수집기는 OpenTelemetry 입력 스키마에 맞춰 보내고, ClickHouse는 `Null` 엔진으로 받은 블록을 증분 Materialized View로 변환해 MergeTree 계열 테이블에 저장했다.
 
-발표 초반의 기본 구조에서는 `Distributed` 테이블이 쓰기를 여러 샤드로 분배했다. 각 샤드는 최근 데이터를 로컬 디스크에 두고, 보관 정책에 따라 오래된 데이터를 S3 호환 오브젝트 스토리지로 옮겼다. 조회에서도 `Distributed`가 각 샤드로 서브쿼리를 보내고 결과를 모았다. 두 장애는 이 구조의 서로 다른 구간에서 터졌다. 첫째는 **재시작 때 part를 다시 여는 구간**, 둘째는 **평상시 새 part를 만들고 합치는 구간**이다. [영상 1:44–3:20](https://www.youtube.com/watch?v=SL06w0M2fbM&t=104s)
+**입력 형식과 저장 모델을 분리**한 덕분에 수집기 배포 없이 저장 구조를 바꿀 수 있었다. `Null` 테이블 자체에는 원본이 남지 않으므로, 재처리가 필요하면 수집 경로에서 원본을 다시 공급할 수 있어야 한다. [영상 0:39–2:49](https://www.youtube.com/watch?v=SL06w0M2fbM&t=39s) · [ClickHouse의 Null과 MV 예시](https://clickhouse.com/blog/using-materialized-views-in-clickhouse)
+
+발표 초반의 기본 구조에서는 `Distributed` 테이블이 쓰기를 여러 샤드로 분배했다. 각 샤드는 최근 데이터를 로컬 디스크에 두고, 보관 정책에 따라 오래된 데이터를 S3 호환 오브젝트 스토리지로 옮겼다. 조회에서도 `Distributed`가 각 샤드로 서브쿼리를 보내고 결과를 모았다.
+
+두 장애는 이 구조의 서로 다른 구간에서 터졌다. 첫째는 **재시작 때 part를 다시 여는 구간**, 둘째는 **평상시 새 part를 만들고 합치는 구간**이다. [영상 1:44–3:20](https://www.youtube.com/watch?v=SL06w0M2fbM&t=104s)
 
 ## 사례 1. 포트는 열렸지만 테이블은 준비되지 않았다
 
 ### 데이터 용량보다 메타데이터 요청 수가 문제였다
 
-Pod가 재시작돼도 디스크와 오브젝트 스토리지에 저장된 데이터는 남지만, 프로세스 메모리는 비워진다. ClickHouse는 part를 찾아 조회에 사용할 수 있도록 필요한 메타데이터를 다시 읽는다. **오래된 컬럼 데이터 전체를 내려받는 작업이 아니다.** 그래도 콜드 part가 많으면 원격 저장소에 요청이 몰린다. 카카오는 자사 S3 호환 스토리지에 과도한 부하가 걸리지 않게 요청량을 제한했고, 읽어야 할 요청이 계속 늘면서 테이블 로딩이 느려졌다. 발표에서는 [`system.asynchronous_loader`](https://clickhouse.com/docs/reference/system-tables/asynchronous_loader)로 로딩 시간을 확인할 수 있다고 설명했다. [영상 4:25–6:55](https://www.youtube.com/watch?v=SL06w0M2fbM&t=265s)
+Pod가 재시작돼도 디스크와 오브젝트 스토리지에 저장된 데이터는 남지만, 프로세스 메모리는 비워진다. ClickHouse는 part를 찾아 조회에 사용할 수 있도록 필요한 메타데이터를 다시 읽는다. **오래된 컬럼 데이터 전체를 내려받는 작업이 아니다.** 그래도 콜드 part가 많으면 원격 저장소에 요청이 몰린다.
+
+카카오는 자사 S3 호환 스토리지에 과도한 부하가 걸리지 않게 요청량을 제한했고, 읽어야 할 요청이 계속 늘면서 테이블 로딩이 느려졌다. 발표에서는 [`system.asynchronous_loader`](https://clickhouse.com/docs/reference/system-tables/asynchronous_loader)로 로딩 시간을 확인할 수 있다고 설명했다.
+
+[영상 4:25–6:55](https://www.youtube.com/watch?v=SL06w0M2fbM&t=265s)
 
 가령 준비에 12만 건의 스토리지 요청이 필요하고 초당 1,000건까지만 처리할 수 있다면, 요청 처리만으로 최소 약 120초가 걸린다. **원리 설명용 가정**이며 카카오 실측값이 아니다. 실제 시간에는 캐시, 네트워크, 재시도, 로딩 작업의 의존성도 영향을 준다. 저장 비용을 낮추는 계층화 정책이 기동 시간까지 줄여주지는 않는다는 게 핵심이다.
 
@@ -46,15 +72,23 @@ Pod가 재시작돼도 디스크와 오브젝트 스토리지에 저장된 데�
 
 ### 병합할 자리가 없는 것과, 병합 작업이 안 들어오는 것은 다르다
 
-MergeTree의 part는 기존 파일 뒤에 데이터를 덧붙이는 단위가 아니다. INSERT로 새 part를 만들고, 병합은 여러 part를 읽어 더 큰 part를 만든다. 카카오가 관측한 정상 구간에서는 part가 늘 때 Merge Pool 사용량도 함께 올랐지만, 장애 구간에서는 **part는 늘고 풀에는 여유가 남았다**. 실행하는 쪽만 보면 원인이 보이지 않는 상황이었다. [영상 11:46–13:38](https://www.youtube.com/watch?v=SL06w0M2fbM&t=706s)
+MergeTree의 part는 기존 파일 뒤에 데이터를 덧붙이는 단위가 아니다. INSERT로 새 part를 만들고, 병합은 여러 part를 읽어 더 큰 part를 만든다. 카카오가 관측한 정상 구간에서는 part가 늘 때 Merge Pool 사용량도 함께 올랐지만, 장애 구간에서는 **part는 늘고 풀에는 여유가 남았다**. 실행하는 쪽만 보면 원인이 보이지 않는 상황이었다.
 
-복제 테이블에서는 ClickHouse가 어떤 part를 합칠 수 있는지 확인하고, Keeper의 복제 로그에 병합 작업을 등록한다. 복제본이 그 작업을 받아 실행한다. 실제 데이터 파일을 읽고 합치는 주체는 **ClickHouse 노드**, 여러 복제본이 공유하는 작업 상태를 조율하는 주체는 **Keeper**다. 발표 그래프에서는 Keeper 응답이 늦어진 구간에 병합 배정량이 줄었고, 동시에 part 수가 늘었다. 실행에 들어간 작은 병합은 금방 끝나는데 다음 작업이 충분히 오지 않아 풀이 비어 보일 수 있었다. [영상 13:38–15:51](https://www.youtube.com/watch?v=SL06w0M2fbM&t=818s) · [복제 큐의 MERGE_PARTS 작업](https://clickhouse.com/docs/reference/system-tables/replication_queue)
+[영상 11:46–13:38](https://www.youtube.com/watch?v=SL06w0M2fbM&t=706s)
+
+복제 테이블에서는 ClickHouse가 어떤 part를 합칠 수 있는지 확인하고, Keeper의 복제 로그에 병합 작업을 등록한다. 복제본이 그 작업을 받아 실행한다. 실제 데이터 파일을 읽고 합치는 주체는 **ClickHouse 노드**, 여러 복제본이 공유하는 작업 상태를 조율하는 주체는 **Keeper**다.
+
+발표 그래프에서는 Keeper 응답이 늦어진 구간에 병합 배정량이 줄었고, 동시에 part 수가 늘었다. 실행에 들어간 작은 병합은 금방 끝나는데 다음 작업이 충분히 오지 않아 풀이 비어 보일 수 있었다. [영상 13:38–15:51](https://www.youtube.com/watch?v=SL06w0M2fbM&t=818s) · [복제 큐의 MERGE_PARTS 작업](https://clickhouse.com/docs/reference/system-tables/replication_queue)
 
 ### 큰 배치가 왜 작은 part로 쪼개졌나
 
-적재 입구에서 본 배치 크기와 최종 part 크기는 다르다. `Distributed`가 먼저 **샤드별로** 나누고, 각 샤드의 저장 테이블은 다시 **파티션별로** 나눈다. 늦게 도착한 데이터가 여러 날짜에 걸치면 한 배치가 더 많은 파티션을 건드린다. 예를 들어 12만 행이 12개 샤드와 10개 날짜 파티션에 균등하게 흩어진다면 샤드·파티션 조합당 평균은 1,000행이다. 이는 설명용 숫자이며 한 조합당 실제 생성 part 수도 블록 구성에 따라 달라진다.
+적재 입구에서 본 배치 크기와 최종 part 크기는 다르다. `Distributed`가 먼저 **샤드별로** 나누고, 각 샤드의 저장 테이블은 다시 **파티션별로** 나눈다. 늦게 도착한 데이터가 여러 날짜에 걸치면 한 배치가 더 많은 파티션을 건드린다.
 
-발표에서는 오래된 날짜 파티션에 생긴 작은 part가 병합 후보로 자주 선택됐고, 그 사이 상대적으로 큰 part가 생기던 다른 파티션에서 누적이 계속됐다고 설명했다. 항상 오래된 파티션을 먼저 병합한다는 규칙이 아니라, **제한된 병합 배정이 어떤 파티션에 쓰였는지**가 이 사례에서 중요했다. 새 part가 많아질수록 복제 메타데이터와 병합 작업도 늘어 Keeper에 더 많은 부담을 준다. [영상 16:07–17:47](https://www.youtube.com/watch?v=SL06w0M2fbM&t=967s)
+예를 들어 12만 행이 12개 샤드와 10개 날짜 파티션에 균등하게 흩어진다면 샤드·파티션 조합당 평균은 1,000행이다. 이는 설명용 숫자이며 한 조합당 실제 생성 part 수도 블록 구성에 따라 달라진다.
+
+발표에서는 오래된 날짜 파티션에 생긴 작은 part가 병합 후보로 자주 선택됐고, 그 사이 상대적으로 큰 part가 생기던 다른 파티션에서 누적이 계속됐다고 설명했다. 항상 오래된 파티션을 먼저 병합한다는 규칙이 아니라, **제한된 병합 배정이 어떤 파티션에 쓰였는지**가 이 사례에서 중요했다.
+
+새 part가 많아질수록 복제 메타데이터와 병합 작업도 늘어 Keeper에 더 많은 부담을 준다. [영상 16:07–17:47](https://www.youtube.com/watch?v=SL06w0M2fbM&t=967s)
 
 ### Keeper 응답을 줄이고, part 생성 자체도 줄였다
 
@@ -73,7 +107,9 @@ MergeTree의 part는 기존 파일 뒤에 데이터를 덧붙이는 단위가 �
 
 [영상 18:05–21:38](https://www.youtube.com/watch?v=SL06w0M2fbM&t=1085s) · [Distributed 백그라운드 전송 설정](https://clickhouse.com/docs/reference/engines/table-engines/special/distributed)
 
-**로컬 적재 전환 뒤 발표에서 보고한 변화**는 **part 생성 약 86% 감소, 병합 횟수 약 78% 감소, Keeper 트랜잭션 약 38% 감소**였다. 발표는 앞선 개선과 함께 전환 결과를 설명하며, 이 숫자를 다른 환경에서 재현할 수 있다는 뜻은 아니다. 또한 병합 횟수가 줄었다는 숫자만으로는 좋은 결과인지 알 수 없다. 활성 part와 복제 지연이 안정적인 상태에서 적은 병합으로 같은 데이터를 처리할 때 의미가 있다. [영상 21:38–22:12](https://www.youtube.com/watch?v=SL06w0M2fbM&t=1298s)
+**로컬 적재 전환 뒤 발표에서 보고한 변화**는 **part 생성 약 86% 감소, 병합 횟수 약 78% 감소, Keeper 트랜잭션 약 38% 감소**였다. 발표는 앞선 개선과 함께 전환 결과를 설명하며, 이 숫자를 다른 환경에서 재현할 수 있다는 뜻은 아니다.
+
+또한 병합 횟수가 줄었다는 숫자만으로는 좋은 결과인지 알 수 없다. 활성 part와 복제 지연이 안정적인 상태에서 적은 병합으로 같은 데이터를 처리할 때 의미가 있다. [영상 21:38–22:12](https://www.youtube.com/watch?v=SL06w0M2fbM&t=1298s)
 
 
 <figure class="note-figure">

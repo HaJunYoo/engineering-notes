@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 425" width="480" height="425" role="img" aria-labelledby="title desc">
+<title id="title">에이전트 하네스의 검증 루프</title><desc id="desc">목표와 제약을 정의하고 프로젝트 계약을 읽어 구현한다. 테스트와 관측이 통과하면 리뷰 및 승인으로, 실패하면 원인 분석과 수정으로 이어진다. 반복되는 지식은 규칙, 스킬, 테스트로 바꾸어 다음 작업에 사용한다.</desc>
+<style>
+.bg{fill:#f2f6f3}.panel{fill:white;stroke:#a6beb2}.green{fill:#dcefe4;stroke:#49816a}.amber{fill:#fff0db;stroke:#a37238}.wire{stroke:#487061;stroke-width:2.5;fill:none}.tip{fill:#487061}.txt,.sub{font-family:system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;fill:#162921;text-anchor:middle}.txt{font-size:17px;font-weight:700}.sub{font-size:14px;fill:#3f5b50}
+@media(prefers-color-scheme:dark){.bg{fill:#172622}.panel{fill:#20352d;stroke:#608273}.green{fill:#274b3b;stroke:#75ad93}.amber{fill:#412e1d;stroke:#bf9565}.wire{stroke:#94b2a3}.tip{fill:#94b2a3}.txt{fill:#eef7f1}.sub{fill:#bbcec3}}
+</style>
+<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" class="tip"/></marker></defs>
+<rect width="480" height="425" rx="14" class="bg"/>
+<rect x="75" y="15" width="330" height="45" rx="8" class="panel"/><text x="240" y="35" class="txt">목표 · 제약 · 완료 기준</text><text x="240" y="51" class="sub">프로젝트 지침과 레퍼런스</text>
+<path d="M240 60V76" class="wire" marker-end="url(#arr)"/>
+<rect x="75" y="79" width="330" height="40" rx="8" class="panel"/><text x="240" y="105" class="txt">AI의 구현 · 실험</text>
+<path d="M240 119V135" class="wire" marker-end="url(#arr)"/>
+<rect x="75" y="138" width="330" height="42" rx="8" class="panel"/><text x="240" y="164" class="txt">테스트 · 실행 결과 · 관측</text>
+<path d="M240 180V192H118V208" class="wire" marker-end="url(#arr)"/>
+<path d="M240 192H362V208" class="wire" marker-end="url(#arr)"/>
+<rect x="22" y="211" width="192" height="65" rx="8" class="green"/><text x="118" y="236" class="txt">기준 통과</text><text x="118" y="258" class="sub">리뷰 · 승인</text>
+<rect x="266" y="211" width="192" height="65" rx="8" class="amber"/><text x="362" y="236" class="txt">실패 · 불일치</text><text x="362" y="258" class="sub">원인 분석 · 수정</text>
+<path d="M458 243H469V99H410" class="wire" marker-end="url(#arr)"/>
+<path d="M362 276V291" class="wire" marker-end="url(#arr)"/>
+<rect x="105" y="295" width="353" height="65" rx="8" class="panel"/><text x="281" y="318" class="txt">반복되는 지식만 선별</text><text x="281" y="340" class="sub">규칙 · 스킬 · 테스트로 기록</text>
+<path d="M105 328H12V38H71" class="wire" marker-end="url(#arr)"/>
+<rect x="75" y="378" width="330" height="30" rx="5" class="green"/><text x="240" y="398" class="sub">다음 작업에서 실제로 개선됐는지 검증</text>
+</svg>

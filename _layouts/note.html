@@ -1,10 +1,53 @@
 ---
 layout: base
 ---
-<article class="prose">
-<a class="back" href="{{ '/' | relative_url }}">← 글 목록</a>
-<div class="meta"><time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%Y.%m.%d" }}</time>{% for tag in page.tags %}<a class="tag" href="{{ '/' | relative_url }}?tag={{ tag | url_encode }}#posts">{{ tag | escape }}</a>{% endfor %}</div>
-<h1>{{ page.title | escape }}</h1>
-{% if page.description %}<p class="dek">{{ page.description | escape }}</p>{% endif %}
-<div class="body">{{ content }}</div>
+{% assign current_track = site.data.learning_tracks | where: "id", page.track | first %}
+<article class="note">
+  <div class="note-head">
+    <div class="breadcrumb"><a href="{{ '/' | relative_url }}#posts">글 목록</a>{% if current_track %}<span aria-hidden="true">/</span><a href="{{ '/' | relative_url }}#track-{{ current_track.id }}">{{ current_track.title | escape }}</a>{% endif %}</div>
+    <h1>{{ page.title | escape }}</h1>
+    {% if page.description %}<p class="dek">{{ page.description | escape }}</p>{% endif %}
+    <div class="note-meta">
+      <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%Y.%m.%d" }}</time>
+      {% if page.level %}<span class="level-badge" data-level="{{ page.level | escape }}">{{ page.level | escape }}</span>{% endif %}
+      {% if page.study_minutes %}<span>예상 학습 {{ page.study_minutes }}분</span>{% endif %}
+    </div>
+    {% if page.tags.size > 0 %}<div class="entry-tags">{% for tag in page.tags %}<a class="tag" href="{{ '/' | relative_url }}?tag={{ tag | url_encode }}#posts">{{ tag | escape }}</a>{% endfor %}</div>{% endif %}
+  </div>
+  <div class="note-grid">
+    <div class="note-content">
+      {% if page.takeaways %}
+      <section class="learning-summary" aria-labelledby="summary-title">
+        <h2 id="summary-title">핵심 먼저 이해하기</h2>
+        {% if page.quick_example %}<div class="quick-example"><span class="eyebrow-label">이런 상황이라면</span><p>{{ page.quick_example | escape }}</p></div>{% endif %}
+        <ul>{% for item in page.takeaways %}<li>{{ item | escape }}</li>{% endfor %}</ul>
+        {% if page.reading_route %}<p class="reading-route"><strong>읽는 순서</strong> {{ page.reading_route | escape }}</p>{% endif %}
+      </section>
+      {% endif %}
+      {% if page.glossary %}
+      <details class="glossary">
+        <summary>먼저 알아두면 좋은 용어 <span class="detail-count">{{ page.glossary.size }}개</span></summary>
+        <dl>{% for item in page.glossary %}<dt>{{ item.term | escape }}</dt><dd>{{ item.definition | escape }}</dd>{% endfor %}</dl>
+      </details>
+      {% endif %}
+      <div class="mobile-toc" hidden></div>
+      <div class="body" id="article-body">{{ content }}</div>
+      {% if current_track %}
+      {% assign track_posts = site.posts | where: "track", page.track | sort: "study_order" %}
+      {% assign previous_note = nil %}{% assign next_note = nil %}{% assign seen_current = false %}
+      {% for post in track_posts %}
+        {% if seen_current %}{% assign next_note = post %}{% break %}{% endif %}
+        {% if post.url == page.url %}{% assign seen_current = true %}{% else %}{% assign previous_note = post %}{% endif %}
+      {% endfor %}
+      {% if previous_note or next_note %}
+      <nav class="adjacent-notes" aria-label="학습 경로에서 이동">
+        {% if previous_note %}<a href="{{ previous_note.url | relative_url }}"><span>← 이전 학습</span><strong>{{ previous_note.short_title | default: previous_note.title | escape }}</strong></a>{% endif %}
+        {% if next_note %}<a href="{{ next_note.url | relative_url }}"><span>다음 학습 →</span><strong>{{ next_note.short_title | default: next_note.title | escape }}</strong></a>{% endif %}
+      </nav>
+      {% endif %}
+      {% endif %}
+    </div>
+    <aside class="note-sidebar" aria-label="본문 탐색" hidden><details class="toc" id="note-toc" open><summary>이 글의 목차</summary><nav aria-label="본문 목차"><ol id="toc-list"></ol></nav></details></aside>
+  </div>
 </article>
+<script src="{{ '/assets/note.js' | relative_url }}" defer></script>

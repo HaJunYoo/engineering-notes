@@ -2,6 +2,23 @@
 title: "ClickHouse 트랜잭션: INSERT 한 번은 어디까지 함께 성공할까?"
 description: "단일 블록 INSERT의 원자성과 BEGIN으로 묶는 트랜잭션의 차이, 그리고 실패한 배치를 안전하게 재처리하는 기준을 정리합니다."
 tags: [ClickHouse, MergeTree, 트랜잭션, 데이터 엔지니어링]
+track: clickhouse
+study_order: 10
+level: "중급"
+study_minutes: 10
+short_title: "INSERT와 트랜잭션의 경계"
+quick_example: "한 INSERT로 날짜가 다른 두 이벤트를 넣었다. 첫 날짜는 저장됐지만 두 번째 날짜에서 실패할 수 있을까? SQL 문장의 수가 아니라 블록·파티션·샤드 경계를 확인해야 한다."
+takeaways:
+  - "단일 블록의 원자성과 여러 SQL 문장을 묶는 명시적 트랜잭션은 다른 보장이다."
+  - "재시도 전 실제 반영 범위를 확인한다. 원자성·복제·내구성도 구분한다."
+reading_route: "INSERT 보장 범위 → BEGIN과의 차이 → 응답 실패 및 재시도"
+glossary:
+  - term: "원자성(atomicity)"
+    definition: "정해진 작업 경계에서 전체가 반영되거나 전혀 반영되지 않는 성질."
+  - term: "블록 / 파티션 / 샤드"
+    definition: "블록은 처리 묶음, 파티션은 테이블 내 논리적 분할, 샤드는 분산 저장의 분할 단위."
+  - term: "명시적 트랜잭션"
+    definition: "지원되는 명령을 BEGIN과 COMMIT 또는 ROLLBACK 사이에 묶는 방식. 지원 범위는 버전·엔진에 따라 확인."
 ---
 
 두 날짜의 이벤트를 **한 번의 INSERT**로 보냈다. 한 날짜만 반영되고 다른 날짜에서 실패할 수 있을까? **그렇다. SQL 문장 하나가 곧 전체 파티션이나 샤드를 가로지르는 트랜잭션은 아니다.** ClickHouse에서 먼저 볼 것은 문장의 개수가 아니라 **데이터가 어디서 나뉘어 저장되는가**다.
@@ -22,11 +39,15 @@ tags: [ClickHouse, MergeTree, 트랜잭션, 데이터 엔지니어링]
 | `Buffer` 테이블 | 같은 ACID 보장을 가정하지 않는다. |
 | 비동기 INSERT | 기본 사례의 조건에서 `wait_for_async_insert = 1`이면 플러시 결과를 기다린다. `0`의 조기 성공 응답을 테이블 반영으로 해석하면 안 된다. |
 
-클라이언트가 말하는 ‘배치 한 건’이 ClickHouse가 처리하는 ‘블록 한 개’라는 보장도 없다. 입력 포맷과 블록 크기 설정에 따라 나뉠 수 있다. 그리고 **원자성**, **몇 복제본에 기록을 기다릴지**, **저장 매체에 동기화할지**는 별개의 질문이다. 후자의 두 가지를 검토할 때는 각각 `insert_quorum`과 `fsync_after_insert`의 적용 조건을 본다. [ClickHouse 공식 문서: INSERT의 ACID 보장](https://clickhouse.com/docs/concepts/features/operations/insert/transactions)
+클라이언트가 말하는 ‘배치 한 건’이 ClickHouse가 처리하는 ‘블록 한 개’라는 보장도 없다. 입력 포맷과 블록 크기 설정에 따라 나뉠 수 있다. 그리고 **원자성**, **몇 복제본에 기록을 기다릴지**, **저장 매체에 동기화할지**는 별개의 질문이다.
+
+후자의 두 가지를 검토할 때는 각각 `insert_quorum`과 `fsync_after_insert`의 적용 조건을 본다. [ClickHouse 공식 문서: INSERT의 ACID 보장](https://clickhouse.com/docs/concepts/features/operations/insert/transactions)
 
 ## BEGIN은 무엇을 다르게 하나?
 
-같은 연결에서 `INSERT A`가 성공한 뒤 `INSERT B`가 실패하면, 일반적인 두 INSERT에서 A가 자동으로 취소되지는 않는다. 명시적 트랜잭션은 지원되는 명령을 **같은 세션의** `BEGIN TRANSACTION`과 `COMMIT` 또는 `ROLLBACK` 사이로 묶는다. [25.8 LTS 소스의 트랜잭션 인터프리터](https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/InterpreterTransactionControlQuery.cpp)를 보면 BEGIN이 트랜잭션을 세션에 붙이고, COMMIT은 해당 세션에서 그 트랜잭션을 꺼낸다.
+같은 연결에서 `INSERT A`가 성공한 뒤 `INSERT B`가 실패하면, 일반적인 두 INSERT에서 A가 자동으로 취소되지는 않는다. 명시적 트랜잭션은 지원되는 명령을 **같은 세션의** `BEGIN TRANSACTION`과 `COMMIT` 또는 `ROLLBACK` 사이로 묶는다.
+
+[25.8 LTS 소스의 트랜잭션 인터프리터](https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/InterpreterTransactionControlQuery.cpp)를 보면 BEGIN이 트랜잭션을 세션에 붙이고, COMMIT은 해당 세션에서 그 트랜잭션을 꺼낸다.
 
 공식 문서 기준으로 이 기능은 **실험적**이다. Atomic 데이터베이스, 비복제 MergeTree, Keeper 또는 ZooKeeper, 서버 설정 `allow_experimental_transactions`가 필요하다. Keeper가 있다고 해서 `ReplicatedMergeTree`나 `Distributed` 쓰기까지 같은 경계에 들어오는 것은 아니다.
 
@@ -72,7 +93,9 @@ ROLLBACK;
 
 예를 들어 첫 시도에서 A 파티션은 성공하고 B 파티션은 누락됐다고 하자. 재시도에서 A가 중복되고 B가 여전히 누락되면, 두 파티션의 기대 건수가 같을 때 전체 행 수만 우연히 맞을 수 있다. 배치별 합계를 첫 점검으로 쓰더라도 **파티션·소스 이벤트 ID별로 누락과 중복을 따로** 확인해야 한다.
 
-블록 기반 deduplication을 쓴다면, 동일한 INSERT와 같은 블록 구성이 재시도에서 유지되는지, 중복 제거 이력이 보관되는 범위 안에서 재시도하는지 확인한다. 그 범위를 벗어난 장기 재처리에는 별도의 멱등 전략이 필요하다. [INSERT 재시도 중복 제거 문서](https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries)
+블록 기반 deduplication을 쓴다면, 동일한 INSERT와 같은 블록 구성이 재시도에서 유지되는지, 중복 제거 이력이 보관되는 범위 안에서 재시도하는지 확인한다. 그 범위를 벗어난 장기 재처리에는 별도의 멱등 전략이 필요하다.
+
+[INSERT 재시도 중복 제거 문서](https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries)
 
 ## 복습과 다음 실험
 

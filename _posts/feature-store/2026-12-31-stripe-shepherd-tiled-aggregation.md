@@ -2,13 +2,33 @@
 title: "Stripe Shepherd: Flink 타일 집계로 이상거래 탐지 피처를 빠르게 서빙하기"
 description: "Stripe의 공개 사례와 Chronon의 Flink 구현을 바탕으로 타일 사전 집계, 온라인 스토어 비용 분리, 피처 배포와 시간 정합성을 살펴본다."
 tags: [Feature Store, Chronon, Flink, FDS, 스트리밍, 데이터 엔지니어링]
+track: feature-store
+study_order: 40
+level: "심화"
+study_minutes: 20
+short_title: "Stripe Shepherd: 타일 집계"
+quick_example: "한 시간 거래 건수를 매 요청마다 원시 거래 전체에서 세는 대신, 작은 시간 구간별 건수를 미리 저장해 합산할 수 있다. 단, 요청 경계가 타일 경계와 다를 때는 보정이 필요하다."
+takeaways:
+  - "타일은 시간 구간별 집계 상태로, 읽기 작업 일부를 쓰기 경로로 이동한다."
+  - "타일 경계·늦게 도착한 이벤트·상태 복구까지 고려해야 정확한 윈도우가 된다."
+  - "Freshness, 조회 지연, 상태·저장 비용과 실제 반환값 정합성을 따로 검증한다."
+reading_route: "먼저 1–3절(타일 비교·계산 예제). 심화 4–7절(코드·저장소·배포·가용성). 8–10절에서 근거와 운영 판단."
+glossary:
+  - term: "Tile"
+    definition: "정해진 시간 구간에 대해 미리 계산한 부분 집계 상태."
+  - term: "Rolling window"
+    definition: "조회 기준 시점에 맞춰 이동하는 시간 집계 범위."
+  - term: "Materialization"
+    definition: "계산한 피처 또는 상태를 조회 가능한 저장소에 실제 기록하는 과정."
 ---
 
 ## 1. 핵심 질문: 피처의 집계는 언제 수행해야 할까?
 
 최근 한 시간 동안 발생한 거래 건수를 즉시 제공해야 한다고 하자. 매 요청마다 거래 이력을 조회해서 집계하면 정확한 경계까지 계산할 수 있지만, 활동량이 많은 엔터티일수록 요청 비용이 커진다. 반대로 한 시간 집계 결과를 계속 저장해 두면 조회는 빠르지만 시간이 흘러 윈도우에서 빠지는 이벤트까지 관리해야 한다.
 
-Stripe의 Shepherd는 [2024년 4월 15일 공개 기술 글](https://stripe.dev/blog/shepherd-how-stripe-adapted-chronon-to-scale-ml-feature-development)에서 설명한 Chronon 기반 피처 플랫폼이다. 이 사례의 핵심은 **이벤트를 일정 시간 단위의 부분 집계 상태(tile)로 변환하고, 조회 시 그 상태들을 합치는 것**이다. 배치·실시간 피처를 같은 명세로 개발하되, 저장소와 계산 경로의 비용 특성은 분리한다.
+Stripe의 Shepherd는 [2024년 4월 15일 공개 기술 글](https://stripe.dev/blog/shepherd-how-stripe-adapted-chronon-to-scale-ml-feature-development)에서 설명한 Chronon 기반 피처 플랫폼이다.
+
+이 사례의 핵심은 **이벤트를 일정 시간 단위의 부분 집계 상태(tile)로 변환하고, 조회 시 그 상태들을 합치는 것**이다. 배치·실시간 피처를 같은 명세로 개발하되, 저장소와 계산 경로의 비용 특성은 분리한다.
 
 <figure class="note-figure">
   <img src="{{ '/assets/diagrams/shepherd-tiled-aggregation.svg' | relative_url }}" alt="왼쪽은 이벤트를 저장한 뒤 요청 시 집계하고, 오른쪽은 Flink에서 시간 구간별 부분 집계를 저장한 뒤 요청 시 병합하는 구조." width="480" height="455" loading="eager" decoding="async">
